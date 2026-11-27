@@ -15,6 +15,7 @@ import {
   SETTINGS_EVENT,
   type AppSettings,
 } from "./lib/settings";
+import { applyTheme } from "./lib/theme";
 import type {
   AuthPromptClosedEvent,
   AuthPromptEvent,
@@ -25,13 +26,13 @@ import type {
 import { loadWorkspace, saveWorkspace } from "./lib/workspace";
 import AuditDrawer from "./components/AuditDrawer";
 import AuthPromptDialog from "./components/AuthPromptDialog";
-import ConnectionModal from "./components/ConnectionModal";
+import ConnectionDrawer from "./components/ConnectionDrawer";
 import ForwardDrawer from "./components/ForwardDrawer";
 import McpClientConfigDrawer from "./components/McpClientConfigDrawer";
 import McpPolicyDrawer from "./components/McpPolicyDrawer";
 import SettingsDrawer from "./components/SettingsDrawer";
 import SftpDrawer from "./components/SftpDrawer";
-import SshConfigImportDialog from "./components/SshConfigImportDialog";
+import SshConfigImportDrawer from "./components/SshConfigImportDrawer";
 import TabBar, {
   type TerminalPaneState,
   type TerminalTab,
@@ -111,7 +112,7 @@ export default function App() {
   const [sftpOpen, setSftpOpen] = useState(false);
   const [authPrompts, setAuthPrompts] = useState<AuthPromptEvent[]>([]);
   const [mcpInfo, setMcpInfo] = useState<McpServerInfo | null>(null);
-  const [modal, setModal] = useState<
+  const [connectionEditor, setConnectionEditor] = useState<
     { mode: "create" } | { mode: "edit"; connection: Connection } | null
   >(null);
   const [error, setError] = useState<string | null>(null);
@@ -121,6 +122,10 @@ export default function App() {
   const [explorerOpen, setExplorerOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const workspaceRestoredRef = useRef(false);
+
+  useEffect(() => {
+    applyTheme(settings.theme);
+  }, [settings.theme]);
 
   const connectionById = useMemo(
     () => new Map(connections.map((connection) => [connection.id, connection])),
@@ -509,7 +514,7 @@ export default function App() {
         const saved = await api.saveConnection(input);
         await refreshConnections();
         await refreshMcpInfo();
-        setModal(null);
+        setConnectionEditor(null);
         openConnection(saved);
         setError(null);
       } catch (err) {
@@ -548,7 +553,7 @@ export default function App() {
           if (active && next.some((tab) => tab.id === active)) return active;
           return next[next.length - 1]?.id ?? null;
         });
-        setModal(null);
+        setConnectionEditor(null);
         await refreshConnections();
         await refreshMcpInfo();
       } catch (err) {
@@ -572,7 +577,7 @@ export default function App() {
     if (activeConnection) {
       createTab(activeConnection.id);
     } else {
-      setModal({ mode: "create" });
+      setConnectionEditor({ mode: "create" });
     }
   }, [activeConnection, createTab]);
 
@@ -640,7 +645,7 @@ export default function App() {
       const mod = event.ctrlKey || event.metaKey;
       if (
         !mod ||
-        modal ||
+        connectionEditor ||
         auditOpen ||
         settingsOpen ||
         forwardOpen ||
@@ -723,12 +728,12 @@ export default function App() {
     activeTabId,
     auditOpen,
     closeActivePane,
+    connectionEditor,
     duplicateActiveTab,
     forwardOpen,
     importOpen,
     mcpConfigOpen,
     mcpPolicyOpen,
-    modal,
     paletteOpen,
     selectTab,
     settingsOpen,
@@ -765,23 +770,23 @@ export default function App() {
           activeConnectionId={activeConnection?.id ?? null}
           loading={loading}
           onOpen={openConnection}
-          onNew={() => setModal({ mode: "create" })}
+          onNew={() => setConnectionEditor({ mode: "create" })}
           onImport={() => {
             setImportOpen(true);
-            setModal(null);
+            setConnectionEditor(null);
           }}
-          onEdit={(connection) => setModal({ mode: "edit", connection })}
+          onEdit={(connection) => setConnectionEditor({ mode: "edit", connection })}
           onCollapse={() => setExplorerOpen(false)}
         />
 
-        <main className="flex min-w-0 flex-1 flex-col bg-[#090a0c]">
+        <main className="flex min-w-0 flex-1 flex-col bg-background">
           {error && (
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-red-500/25 bg-red-500/10 px-3 py-1.5 text-xs text-red-200">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-destructive/25 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
               <span className="truncate">{error}</span>
               <button
                 type="button"
                 onClick={() => setError(null)}
-                className="shrink-0 rounded px-2 py-0.5 text-[10.5px] text-red-100/80 transition-colors hover:bg-white/10"
+                className="shrink-0 rounded px-2 py-0.5 text-[10.5px] text-destructive/80 transition-colors hover:bg-accent"
               >
                 关闭
               </button>
@@ -822,7 +827,7 @@ export default function App() {
                 <div className="flex items-center gap-2">
                   <Button
                     type="button"
-                    onClick={() => setModal({ mode: "create" })}
+                    onClick={() => setConnectionEditor({ mode: "create" })}
                     className="gap-1.5"
                   >
                     <Plus className="size-3.5" />
@@ -955,25 +960,27 @@ export default function App() {
         </KeepMounted>
 
         {importOpen && (
-          <SshConfigImportDialog
+          <SshConfigImportDrawer
             existingConnections={connections}
             onImported={handleImported}
             onClose={() => setImportOpen(false)}
           />
         )}
 
-        {modal && (
-          <ConnectionModal
-            mode={modal.mode}
-            connection={modal.mode === "edit" ? modal.connection : null}
+        {connectionEditor && (
+          <ConnectionDrawer
+            mode={connectionEditor.mode}
+            connection={
+              connectionEditor.mode === "edit" ? connectionEditor.connection : null
+            }
             connections={connections}
             onSave={handleSaved}
             onDelete={
-              modal.mode === "edit"
-                ? () => handleDelete(modal.connection)
+              connectionEditor.mode === "edit"
+                ? () => handleDelete(connectionEditor.connection)
                 : undefined
             }
-            onClose={() => setModal(null)}
+            onClose={() => setConnectionEditor(null)}
           />
         )}
 
@@ -993,10 +1000,10 @@ export default function App() {
           activeTabId={activeTabId}
           onOpenConnection={openConnection}
           onSelectTab={selectTab}
-          onNewConnection={() => setModal({ mode: "create" })}
+          onNewConnection={() => setConnectionEditor({ mode: "create" })}
           onImport={() => {
             setImportOpen(true);
-            setModal(null);
+            setConnectionEditor(null);
           }}
           onOpenFiles={openFiles}
           onOpenForwards={openForwards}

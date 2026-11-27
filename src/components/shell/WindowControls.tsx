@@ -50,7 +50,7 @@ export default function WindowControls() {
         title="最小化"
         onClick={minimize}
         className={cn(
-          "flex w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground",
+          "flex w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
           !tauri && "cursor-default",
         )}
       >
@@ -62,7 +62,7 @@ export default function WindowControls() {
         title={maximized ? "还原" : "最大化"}
         onClick={toggleMaximize}
         className={cn(
-          "flex w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground",
+          "flex w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
           !tauri && "cursor-default",
         )}
       >
@@ -73,7 +73,7 @@ export default function WindowControls() {
         aria-label="关闭"
         title="关闭"
         onClick={close}
-        className="flex w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-red-500 hover:text-white"
+        className="flex w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
       >
         <X className="size-3.5" />
       </button>

@@ -1,4 +1,8 @@
+import { DEFAULT_THEME, isThemeId, type ThemeId } from "./theme";
+
 export interface AppSettings {
+  /** Built-in appearance preset driving CSS tokens and the terminal palette. */
+  theme: ThemeId;
   fontSize: number;
   scrollback: number;
   cursorBlink: boolean;
@@ -17,6 +21,7 @@ const LEGACY_FONT_KEY = "shellx.fontSize";
 export const SETTINGS_EVENT = "shellx:settings";
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  theme: DEFAULT_THEME,
   fontSize: 13,
   scrollback: 5000,
   cursorBlink: true,
@@ -32,6 +37,7 @@ function clamp(value: number, min: number, max: number): number {
 
 function normalize(input: Partial<AppSettings> | null | undefined): AppSettings {
   return {
+    theme: isThemeId(input?.theme) ? input.theme : DEFAULT_SETTINGS.theme,
     fontSize: clamp(
       Number.isFinite(input?.fontSize) ? Number(input?.fontSize) : DEFAULT_SETTINGS.fontSize,
       10,

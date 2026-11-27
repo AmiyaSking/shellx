@@ -47,7 +47,7 @@ export default function McpClientConfigDrawer({ open, onClose }: Props) {
       open={open}
       onClose={onClose}
       label="MCP 客户端配置"
-      width="min(900px,100vw)"
+      size="lg"
     >
         <div className="drawer-head">
           <div>

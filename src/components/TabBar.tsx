@@ -87,7 +87,7 @@ export default function TabBar({
 
   return (
     <div
-      className="relative z-[70] flex h-[38px] shrink-0 select-none items-center border-b border-border bg-[#0a0b0d]"
+      className="relative z-[70] flex h-[38px] shrink-0 select-none items-center border-b border-border bg-sidebar"
       data-tauri-drag-region="deep"
     >
       <div
@@ -138,7 +138,7 @@ export default function TabBar({
                 if (event.button === 1) onClose(tab.id);
               }}
               className={cn(
-                "group relative flex h-full shrink-0 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap px-2.5 text-xs text-muted-foreground transition-colors hover:bg-white/[0.03] hover:text-foreground",
+                "group relative flex h-full shrink-0 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
                 active && "text-foreground",
                 draggingTabId === tab.id && "opacity-50",
               )}
@@ -181,7 +181,7 @@ export default function TabBar({
               )}
               {tab.panes.length > 1 && (
                 <span
-                  className="rounded bg-white/5 px-1 font-mono text-[9px] text-muted-foreground"
+                  className="rounded bg-accent px-1 font-mono text-[9px] text-muted-foreground"
                   title={`${tab.panes.length} 个窗格`}
                 >
                   {tab.panes.length}
@@ -189,7 +189,7 @@ export default function TabBar({
               )}
               {tab.attention && !active && !editing && (
                 <span
-                  className="size-1.5 rounded-full bg-amber-400"
+                  className="size-1.5 rounded-full bg-warning"
                   title="终端响铃 / 有新输出"
                 />
               )}
@@ -202,7 +202,7 @@ export default function TabBar({
                   onClose(tab.id);
                 }}
                 className={cn(
-                  "ml-0.5 grid size-4 place-items-center rounded text-muted-foreground transition-opacity hover:bg-white/10 hover:text-foreground",
+                  "ml-0.5 grid size-4 place-items-center rounded text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground",
                   active
                     ? "opacity-60"
                     : "opacity-0 group-hover:opacity-100",
@@ -216,7 +216,7 @@ export default function TabBar({
 
         <button
           type="button"
-          className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
+          className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           title="复制当前会话（Ctrl+Shift+T）"
           aria-label="复制当前会话"
           onClick={onNew}
@@ -237,7 +237,7 @@ export default function TabBar({
             >
               <Search className="size-3" />
               命令
-              <kbd className="command-kbd rounded border border-border bg-white/[0.03] px-1 font-mono text-[9px] text-muted-foreground/80">
+              <kbd className="command-kbd rounded border border-border bg-accent px-1 font-mono text-[9px] text-muted-foreground/80">
                 Ctrl+Shift+P
               </kbd>
             </Button>

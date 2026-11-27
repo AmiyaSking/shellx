@@ -196,9 +196,9 @@ export default function ConnectionExplorer({
                         }
                       }}
                       className={cn(
-                        "group relative flex w-full cursor-pointer items-start gap-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                        "group relative flex w-full cursor-pointer items-start gap-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
                         active &&
-                          "bg-[#16181e] shadow-[inset_2px_0_0_var(--primary)] hover:bg-[#16181e]",
+                          "bg-sidebar-accent shadow-[inset_2px_0_0_var(--primary)] hover:bg-sidebar-accent",
                       )}
                     >
                       <span
@@ -244,7 +244,7 @@ export default function ConnectionExplorer({
                             onClick={(event) => event.stopPropagation()}
                             onKeyDown={(event) => event.stopPropagation()}
                             className={cn(
-                              "mt-0.5 grid size-6 shrink-0 place-items-center rounded text-muted-foreground transition-opacity hover:bg-white/10 hover:text-foreground",
+                              "mt-0.5 grid size-6 shrink-0 place-items-center rounded text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground",
                               active
                                 ? "opacity-70"
                                 : "opacity-0 group-hover:opacity-60",
@@ -281,7 +281,7 @@ export default function ConnectionExplorer({
           >
             <PanelLeftClose className="size-3.5" />
             收起连接面板
-            <kbd className="ml-auto rounded border border-border bg-white/[0.03] px-1 py-px font-mono text-[9px] text-muted-foreground/80">
+            <kbd className="ml-auto rounded border border-border bg-accent px-1 py-px font-mono text-[9px] text-muted-foreground/80">
               Ctrl+Shift+B
             </kbd>
           </Button>

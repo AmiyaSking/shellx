@@ -291,7 +291,7 @@ export default function SftpDrawer({
       open={open}
       onClose={onClose}
       label="SFTP 文件浏览"
-      width="min(880px,100vw)"
+      size="lg"
     >
         <div className="drawer-head">
           <div>

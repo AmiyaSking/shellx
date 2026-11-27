@@ -5,6 +5,20 @@
     <link rel="icon" type="image/png" href="/app-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ShellX</title>
+    <script>
+      (() => {
+        try {
+          const raw = localStorage.getItem("shellx.settings.v1");
+          const saved = raw ? JSON.parse(raw) : null;
+          const allowed = ["midnight", "graphite", "nord", "daylight"];
+          const theme = allowed.includes(saved?.theme) ? saved.theme : "midnight";
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.classList.toggle("dark", theme !== "daylight");
+        } catch {
+          document.documentElement.dataset.theme = "midnight";
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

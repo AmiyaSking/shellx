@@ -5,40 +5,150 @@
 
 @custom-variant dark (&:is(.dark *));
 
-:root {
+/*
+ * Theme tokens. `data-theme` is written on <html> pre-paint by the boot script
+ * in index.html and afterwards by src/lib/theme.ts::applyTheme. `:root` doubles
+ * as the midnight fallback so a missing attribute still renders a full palette.
+ */
+:root,
+html[data-theme="midnight"] {
+  color-scheme: dark;
   --radius: 0.5rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  --background: #08090a;
+  --foreground: #ecedef;
+  --card: #0d0e11;
+  --popover: #111216;
+  --primary: #7c8cff;
+  --primary-foreground: #090a12;
+  --secondary: #15171c;
+  --muted: #15171c;
+  --muted-foreground: #979ca5;
+  --accent: #1a1d24;
+  --accent-foreground: #ecedef;
+  --destructive: #f87171;
   --destructive-foreground: #0b0b0b;
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  --border: rgba(255, 255, 255, 0.08);
+  --input: rgba(255, 255, 255, 0.12);
+  --ring: #7c8cff;
+  --sidebar: #0a0b0d;
+  --sidebar-accent: #16181e;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --info: #7dd3fc;
+  --terminal-bg: #090a0c;
+  --terminal-fg: #d2d5da;
+  --terminal-cursor: #7c8cff;
+  --terminal-selection: rgba(124, 140, 255, 0.25);
+  --overlay: rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme="graphite"] {
+  color-scheme: dark;
+  --background: #0b0b0c;
+  --foreground: #e8e8ea;
+  --card: #131315;
+  --popover: #171719;
+  --primary: #e6b566;
+  --primary-foreground: #1a1408;
+  --secondary: #1c1c1f;
+  --muted: #1c1c1f;
+  --muted-foreground: #9b9ba3;
+  --accent: #242428;
+  --accent-foreground: #e8e8ea;
+  --destructive: #f87171;
+  --destructive-foreground: #1a1408;
+  --border: rgba(255, 255, 255, 0.09);
+  --input: rgba(255, 255, 255, 0.14);
+  --ring: #e6b566;
+  --sidebar: #0e0e10;
+  --sidebar-accent: #202024;
+  --success: #6ee7b7;
+  --warning: #fcd34d;
+  --info: #93c5fd;
+  --terminal-bg: #0c0c0e;
+  --terminal-fg: #d6d6da;
+  --terminal-cursor: #e6b566;
+  --terminal-selection: rgba(230, 181, 102, 0.22);
+  --overlay: rgba(0, 0, 0, 0.6);
+}
+
+html[data-theme="nord"] {
+  color-scheme: dark;
+  --background: #242933;
+  --foreground: #e5e9f0;
+  --card: #2e3440;
+  --popover: #343b49;
+  --primary: #88c0d0;
+  --primary-foreground: #1b2028;
+  --secondary: #3b4252;
+  --muted: #3b4252;
+  --muted-foreground: #a3abbc;
+  --accent: #3b4252;
+  --accent-foreground: #eceff4;
+  --destructive: #bf616a;
+  --destructive-foreground: #1b2028;
+  --border: rgba(216, 222, 233, 0.12);
+  --input: rgba(216, 222, 233, 0.18);
+  --ring: #88c0d0;
+  --sidebar: #232831;
+  --sidebar-accent: #3b4252;
+  --success: #a3be8c;
+  --warning: #ebcb8b;
+  --info: #81a1c1;
+  --terminal-bg: #242933;
+  --terminal-fg: #d8dee9;
+  --terminal-cursor: #88c0d0;
+  --terminal-selection: rgba(136, 192, 208, 0.25);
+  --overlay: rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme="daylight"] {
+  color-scheme: light;
+  --background: #f6f7f9;
+  --foreground: #1a1c21;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --primary: #4f5bd5;
+  --primary-foreground: #ffffff;
+  --secondary: #eceef2;
+  --muted: #eceef2;
+  --muted-foreground: #5f6673;
+  --accent: #e7e9ef;
+  --accent-foreground: #1a1c21;
+  --destructive: #d92d20;
+  --destructive-foreground: #ffffff;
+  --border: rgba(20, 24, 35, 0.12);
+  --input: rgba(20, 24, 35, 0.16);
+  --ring: #4f5bd5;
+  --sidebar: #eef0f4;
+  --sidebar-accent: #e2e5ec;
+  --success: #15803d;
+  --warning: #b45309;
+  --info: #0369a1;
+  --terminal-bg: #ffffff;
+  --terminal-fg: #24292f;
+  --terminal-cursor: #4f5bd5;
+  --terminal-selection: rgba(79, 91, 213, 0.18);
+  --overlay: rgba(0, 0, 0, 0.35);
+}
+
+/* Derived tokens resolve against the active palette: theme blocks also land on
+   html, so `var(--foreground)` below picks up whichever theme is selected. */
+:root {
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --chart-1: var(--primary);
+  --chart-2: var(--success);
+  --chart-3: var(--warning);
+  --chart-4: var(--destructive);
+  --chart-5: var(--info);
 }
 
 @theme inline {
@@ -58,6 +168,9 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -108,39 +221,4 @@
   html {
     @apply font-sans;
   }
-}
-
-.dark {
-  --background: #08090a;
-  --foreground: #ecedef;
-  --card: #0d0e11;
-  --card-foreground: #ecedef;
-  --popover: #111216;
-  --popover-foreground: #ecedef;
-  --primary: #7c8cff;
-  --primary-foreground: #090a12;
-  --secondary: #15171c;
-  --secondary-foreground: #ecedef;
-  --muted: #15171c;
-  --muted-foreground: #979ca5;
-  --accent: #1a1d24;
-  --accent-foreground: #ecedef;
-  --destructive: #f87171;
-  --destructive-foreground: #0b0b0b;
-  --border: rgba(255, 255, 255, 0.08);
-  --input: rgba(255, 255, 255, 0.12);
-  --ring: #7c8cff;
-  --chart-1: #7c8cff;
-  --chart-2: #4ade80;
-  --chart-3: #fbbf24;
-  --chart-4: #f87171;
-  --chart-5: #67e8f9;
-  --sidebar: #0a0b0d;
-  --sidebar-foreground: #ecedef;
-  --sidebar-primary: #7c8cff;
-  --sidebar-primary-foreground: #090a12;
-  --sidebar-accent: #16181e;
-  --sidebar-accent-foreground: #ecedef;
-  --sidebar-border: rgba(255, 255, 255, 0.08);
-  --sidebar-ring: #7c8cff;
 }

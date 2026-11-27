@@ -14,6 +14,20 @@ describe("settings", () => {
   it("returns defaults when storage is empty", () => {
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
     expect(loadSettings().fontSize).toBe(13);
+    expect(loadSettings().theme).toBe("midnight");
+  });
+
+  it("persists the selected theme", () => {
+    saveSettings({ ...DEFAULT_SETTINGS, theme: "daylight" });
+    expect(loadSettings().theme).toBe("daylight");
+  });
+
+  it("falls back to the default theme for unknown ids", () => {
+    window.localStorage.setItem(
+      "shellx.settings.v1",
+      JSON.stringify({ theme: "neon" }),
+    );
+    expect(loadSettings().theme).toBe("midnight");
   });
 
   it("migrates the legacy font-size key", () => {
@@ -45,11 +59,12 @@ describe("settings", () => {
     const handler = vi.fn();
     window.addEventListener(SETTINGS_EVENT, handler);
 
-    saveSettings({ ...DEFAULT_SETTINGS, fontSize: 5 });
+    saveSettings({ ...DEFAULT_SETTINGS, fontSize: 5, theme: "nord" });
 
     expect(handler).toHaveBeenCalledTimes(1);
     const event = handler.mock.calls[0][0] as CustomEvent;
     expect(event.detail.fontSize).toBe(10);
+    expect(event.detail.theme).toBe("nord");
     window.removeEventListener(SETTINGS_EVENT, handler);
   });
 });

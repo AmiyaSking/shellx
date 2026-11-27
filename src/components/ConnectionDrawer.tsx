@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useMemo,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import {
   ENV_LABELS,
   MCP_ACCESS_LABELS,
@@ -8,6 +14,7 @@ import {
   type Environment,
   type McpAccessMode,
 } from "../lib/types";
+import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
   mode: "create" | "edit";
@@ -41,6 +48,11 @@ interface FormState {
   forwardAgent: boolean;
 }
 
+type FieldName = "alias" | "host" | "username" | "port";
+type FieldErrors = Partial<Record<FieldName, string>>;
+
+const FORM_ID = "connection-form";
+
 function initialForm(connection: Connection | null): FormState {
   return {
     alias: connection?.alias ?? "",
@@ -66,7 +78,7 @@ function initialForm(connection: Connection | null): FormState {
   };
 }
 
-export default function ConnectionModal({
+export default function ConnectionDrawer({
   mode,
   connection,
   connections,
@@ -75,16 +87,20 @@ export default function ConnectionModal({
   onClose,
 }: Props) {
   const [form, setForm] = useState<FormState>(() => initialForm(connection));
+  const [initial] = useState<FormState>(() => initialForm(connection));
+  const [errors, setErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const dirty = useMemo(
+    () => JSON.stringify(form) !== JSON.stringify(initial),
+    [form, initial],
+  );
+
+  const requestClose = useCallback(() => {
+    if (saving) return;
+    if (dirty && !window.confirm("放弃未保存的修改？")) return;
+    onClose();
+  }, [dirty, onClose, saving]);
 
   const groups = useMemo(
     () => [...new Set(connections.map((item) => item.group).filter(Boolean))],
@@ -94,9 +110,16 @@ export default function ConnectionModal({
     () => connections.filter((item) => item.id !== connection?.id),
     [connections, connection?.id],
   );
+  const jumpAlias = jumpOptions.find((item) => item.id === form.jumpHost)?.alias;
 
-  const set = <K extends keyof FormState,>(key: K, value: FormState[K]) => {
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
+    setErrors((current) => {
+      if (!(key in current)) return current;
+      const next = { ...current };
+      delete next[key as FieldName];
+      return next;
+    });
   };
 
   const toggleMcpPty = (enabled: boolean) => {
@@ -110,25 +133,29 @@ export default function ConnectionModal({
     if (confirmed) set("mcpPtyEnabled", true);
   };
 
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault();
+  const validate = (): FieldErrors => {
+    const next: FieldErrors = {};
+    if (!form.alias.trim()) next.alias = "别名不能为空";
+    if (!form.host.trim()) next.host = "主机地址不能为空";
+    if (!form.username.trim()) next.username = "用户名不能为空";
     const port = Number(form.port);
-    if (!form.alias.trim() || !form.host.trim() || !form.username.trim()) {
-      setLocalError("别名、主机地址与用户名不能为空。");
-      return;
-    }
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      setLocalError("端口必须是 1-65535 之间的整数。");
-      return;
+      next.port = "端口必须是 1-65535 的整数";
     }
-    setLocalError(null);
+    return next;
+  };
+
+  const submit = async () => {
+    const nextErrors = validate();
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     setSaving(true);
     try {
       await onSave({
         id: connection?.id ?? null,
         alias: form.alias.trim(),
         host: form.host.trim(),
-        port,
+        port: Number(form.port),
         username: form.username.trim(),
         group: form.group.trim(),
         tags: form.tags
@@ -159,32 +186,97 @@ export default function ConnectionModal({
     }
   };
 
-  return (
-    <div className="modal-backdrop" role="presentation">
-      <div className="modal" role="dialog" aria-modal="true" aria-label="连接配置">
-        <div className="modal-head">
-          <div>
-            <h2>{mode === "create" ? "新建连接" : "编辑连接"}</h2>
-            <p className="muted">
-              凭据写入系统凭据存储（Windows Credential Manager / macOS Keychain），
-              不会出现在 connections.json 中。
-            </p>
-          </div>
-          <button className="icon-btn" onClick={onClose} aria-label="关闭">
-            ×
-          </button>
-        </div>
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    void submit();
+  };
 
-        <form className="modal-body" onSubmit={handleSubmit}>
+  const handleKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+      event.preventDefault();
+      void submit();
+    }
+  };
+
+  return (
+    <DrawerShell
+      open
+      onClose={onClose}
+      label="连接配置"
+      size="md"
+      onEscapeKeyDown={(event) => {
+        event.preventDefault();
+        requestClose();
+      }}
+      onInteractOutside={(event) => {
+        event.preventDefault();
+        requestClose();
+      }}
+      footer={
+        <>
+          {onDelete ? (
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              onClick={onDelete}
+            >
+              删除连接
+            </button>
+          ) : (
+            <span />
+          )}
+          <div className="drawer-foot-actions">
+            <button type="button" className="btn btn-ghost" onClick={requestClose}>
+              取消
+            </button>
+            <button
+              type="submit"
+              form={FORM_ID}
+              className="btn btn-primary"
+              disabled={saving}
+            >
+              {saving ? "保存中…" : mode === "create" ? "创建连接" : "保存修改"}
+            </button>
+          </div>
+        </>
+      }
+    >
+      <div className="drawer-head">
+        <div>
+          <h2>
+            {mode === "create"
+              ? "新建连接"
+              : `编辑连接 · ${connection?.alias ?? ""}`}
+          </h2>
+          <p className="muted small">
+            凭据写入系统凭据存储（Windows Credential Manager / macOS Keychain），
+            不会出现在 connections.json 中。
+          </p>
+        </div>
+        <button className="icon-btn" onClick={requestClose} aria-label="关闭">
+          ×
+        </button>
+      </div>
+
+      <form
+        id={FORM_ID}
+        className="drawer-body"
+        onSubmit={handleSubmit}
+        onKeyDown={handleKeyDown}
+      >
+        <section className="drawer-section">
+          <h3>基本信息</h3>
           <div className="form-grid">
             <label>
               <span>别名 *</span>
               <input
+                className={errors.alias ? "is-invalid" : undefined}
                 value={form.alias}
                 onChange={(event) => set("alias", event.target.value)}
                 placeholder="prod-web-01"
                 autoFocus
               />
+              {errors.alias && <span className="field-error">{errors.alias}</span>}
             </label>
             <label>
               <span>分组</span>
@@ -203,32 +295,42 @@ export default function ConnectionModal({
             <label>
               <span>主机地址 *</span>
               <input
+                className={errors.host ? "is-invalid" : undefined}
                 value={form.host}
                 onChange={(event) => set("host", event.target.value)}
                 placeholder="10.30.0.8"
               />
+              {errors.host && <span className="field-error">{errors.host}</span>}
             </label>
             <label>
               <span>端口 *</span>
               <input
+                className={errors.port ? "is-invalid" : undefined}
                 value={form.port}
                 onChange={(event) => set("port", event.target.value)}
                 inputMode="numeric"
               />
+              {errors.port && <span className="field-error">{errors.port}</span>}
             </label>
             <label>
               <span>用户名 *</span>
               <input
+                className={errors.username ? "is-invalid" : undefined}
                 value={form.username}
                 onChange={(event) => set("username", event.target.value)}
                 placeholder="ops"
               />
+              {errors.username && (
+                <span className="field-error">{errors.username}</span>
+              )}
             </label>
             <label>
               <span>环境分级</span>
               <select
                 value={form.environment}
-                onChange={(event) => set("environment", event.target.value as Environment)}
+                onChange={(event) =>
+                  set("environment", event.target.value as Environment)
+                }
               >
                 {(Object.keys(ENV_LABELS) as Environment[]).map((environment) => (
                   <option key={environment} value={environment}>
@@ -237,11 +339,19 @@ export default function ConnectionModal({
                 ))}
               </select>
             </label>
+          </div>
+        </section>
+
+        <section className="drawer-section">
+          <h3>认证与授权</h3>
+          <div className="form-grid">
             <label>
               <span>认证方式</span>
               <select
                 value={form.authKind}
-                onChange={(event) => set("authKind", event.target.value as AuthKind)}
+                onChange={(event) =>
+                  set("authKind", event.target.value as AuthKind)
+                }
               >
                 <option value="agent">SSH Agent</option>
                 <option value="private_key">私钥</option>
@@ -252,13 +362,17 @@ export default function ConnectionModal({
               <span>MCP 授权</span>
               <select
                 value={form.mcpAccess}
-                onChange={(event) => set("mcpAccess", event.target.value as McpAccessMode)}
+                onChange={(event) =>
+                  set("mcpAccess", event.target.value as McpAccessMode)
+                }
               >
-                {(Object.keys(MCP_ACCESS_LABELS) as McpAccessMode[]).map((access) => (
-                  <option key={access} value={access}>
-                    {MCP_ACCESS_LABELS[access]}（{access}）
-                  </option>
-                ))}
+                {(Object.keys(MCP_ACCESS_LABELS) as McpAccessMode[]).map(
+                  (access) => (
+                    <option key={access} value={access}>
+                      {MCP_ACCESS_LABELS[access]}（{access}）
+                    </option>
+                  ),
+                )}
               </select>
             </label>
 
@@ -268,28 +382,6 @@ export default function ConnectionModal({
               这里是快捷预设；更细的可见范围、访问级别、确认阈值与工具开关请在侧边栏
               「MCP 权限设置」中配置。
             </p>
-
-            <label className="span-2 checkbox-field">
-              <input
-                type="checkbox"
-                checked={
-                  form.mcpAccess === "standard_controlled" &&
-                  form.mcpPtyEnabled
-                }
-                disabled={form.mcpAccess !== "standard_controlled"}
-                onChange={(event) => toggleMcpPty(event.target.checked)}
-              />
-              <span>
-                允许 MCP 交互式终端（危险，默认关闭；需将 MCP 授权设为「受控」）。开启后
-                Agent 可获得完整 shell，绕过命令级策略与审批。
-              </span>
-            </label>
-            {form.mcpPtyEnabled && (
-              <p className="muted small span-2">
-                ⚠ 已开启：任何获得该连接 MCP 权限的 Agent
-                都可以执行任意交互命令，请仅在完全信任时使用。
-              </p>
-            )}
 
             {form.authKind === "agent" && (
               <p className="muted small span-2">
@@ -318,7 +410,7 @@ export default function ConnectionModal({
               </>
             )}
             {form.authKind === "password" && (
-              <label>
+              <label className="span-2">
                 <span>登录密码</span>
                 <input
                   type="password"
@@ -328,6 +420,41 @@ export default function ConnectionModal({
                 />
               </label>
             )}
+          </div>
+
+          <div className="danger-zone">
+            <input
+              id="mcp-pty-enabled"
+              type="checkbox"
+              checked={
+                form.mcpAccess === "standard_controlled" && form.mcpPtyEnabled
+              }
+              disabled={form.mcpAccess !== "standard_controlled"}
+              onChange={(event) => toggleMcpPty(event.target.checked)}
+            />
+            <label className="danger-zone-copy" htmlFor="mcp-pty-enabled">
+              <strong>允许 MCP 交互式终端（危险，默认关闭）</strong>
+              <span className="muted small">
+                需将 MCP 授权设为「受控」。开启后 Agent 可获得完整 shell，绕过命令级策略与审批。
+              </span>
+            </label>
+          </div>
+          {form.mcpPtyEnabled && (
+            <p className="muted small">
+              ⚠ 已开启：任何获得该连接 MCP 权限的 Agent
+              都可以执行任意交互命令，请仅在完全信任时使用。
+            </p>
+          )}
+        </section>
+
+        <details className="drawer-section">
+          <summary>
+            高级选项
+            <span className="summary-meta">
+              跳板机：{jumpAlias ?? "无"} · TERM：{form.term || "xterm-256color"}
+            </span>
+          </summary>
+          <div className="form-grid">
             <label>
               <span>跳板机</span>
               <select
@@ -370,12 +497,12 @@ export default function ConnectionModal({
                 <option value="big5">Big5</option>
               </select>
             </label>
-            <label className="span-2">
+            <label>
               <span>登录后启动命令</span>
               <input
                 value={form.startupCommand}
                 onChange={(event) => set("startupCommand", event.target.value)}
-                placeholder="例如 cd /srv/app（连接后自动执行，留空则不执行）"
+                placeholder="例如 cd /srv/app"
               />
             </label>
             <label className="span-2 checkbox-field">
@@ -418,28 +545,8 @@ export default function ConnectionModal({
               />
             </label>
           </div>
-
-          {localError && <div className="form-error">{localError}</div>}
-
-          <div className="modal-foot">
-            <div>
-              {onDelete && (
-                <button type="button" className="btn btn-danger btn-sm" onClick={onDelete}>
-                  删除连接
-                </button>
-              )}
-            </div>
-            <div className="modal-foot-right">
-              <button type="button" className="btn btn-ghost" onClick={onClose}>
-                取消
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={saving}>
-                {saving ? "保存中…" : mode === "create" ? "创建连接" : "保存修改"}
-              </button>
-            </div>
-          </div>
-        </form>
-      </div>
-    </div>
+        </details>
+      </form>
+    </DrawerShell>
   );
 }

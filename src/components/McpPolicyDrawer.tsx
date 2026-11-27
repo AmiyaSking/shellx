@@ -286,7 +286,7 @@ export default function McpPolicyDrawer({
         open={open}
         onClose={onClose}
         label="MCP 权限"
-        width="min(1120px,100vw)"
+        size="xl"
       >
         <div className="drawer-head">
           <h2>MCP 权限</h2>
@@ -375,7 +375,7 @@ export default function McpPolicyDrawer({
       open={open}
       onClose={onClose}
       label="MCP 权限"
-      width="min(1120px,100vw)"
+      size="xl"
     >
         <div className="drawer-head">
           <div>

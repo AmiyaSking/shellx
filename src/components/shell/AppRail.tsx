@@ -61,7 +61,7 @@ function RailButton({
           aria-label={label}
           onClick={onClick}
           className={cn(
-            "relative grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground",
+            "relative grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
             active &&
               "bg-primary/15 text-primary hover:bg-primary/15 hover:text-primary",
           )}
@@ -100,11 +100,11 @@ export default function AppRail({
   return (
     <nav
       aria-label="主导航"
-      className="flex h-full w-12 shrink-0 flex-col items-center gap-1 border-r border-border bg-[#07080a] py-2.5"
+      className="flex h-full w-12 shrink-0 flex-col items-center gap-1 border-r border-border bg-sidebar py-2.5"
       data-tauri-drag-region="deep"
     >
       <div
-        className="mb-2 grid size-7 place-items-center rounded-lg bg-gradient-to-br from-violet-500 to-indigo-500 text-[10px] font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.25)]"
+        className="mb-2 grid size-7 place-items-center rounded-lg bg-gradient-to-br from-primary to-info text-[10px] font-bold text-primary-foreground shadow-[inset_0_1px_0_color-mix(in_oklab,var(--foreground)_25%,transparent)]"
         title="ShellX"
       >
         SX
@@ -141,14 +141,14 @@ export default function AppRail({
             aria-label="MCP"
             title="MCP 权限与客户端配置"
             className={cn(
-              "relative grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground",
+              "relative grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
               mcpActive &&
                 "bg-primary/15 text-primary hover:bg-primary/15 hover:text-primary",
             )}
           >
             <ShieldCheck className="size-4" />
             {mcpReady && (
-              <span className="absolute right-1.5 bottom-1.5 size-1.5 rounded-full bg-emerald-400 ring-2 ring-[#07080a]" />
+              <span className="absolute right-1.5 bottom-1.5 size-1.5 rounded-full bg-success ring-2 ring-sidebar" />
             )}
           </button>
         </DropdownMenuTrigger>

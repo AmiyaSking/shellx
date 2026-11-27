@@ -24,7 +24,7 @@ export default function StatusBar({
     mcpInfo?.status === "running" || mcpInfo?.status === "ready";
 
   return (
-    <footer className="flex h-[26px] shrink-0 items-center gap-3 border-t border-border bg-[#08090a] px-3 font-mono text-[9.5px] text-muted-foreground">
+    <footer className="flex h-[26px] shrink-0 items-center gap-3 border-t border-border bg-background px-3 font-mono text-[9.5px] text-muted-foreground">
       <span className="flex min-w-0 items-center gap-1.5">
         {activeConnection ? (
           <>
@@ -51,12 +51,12 @@ export default function StatusBar({
         type="button"
         onClick={onOpenMcpPolicy}
         title="MCP 权限设置"
-        className="flex shrink-0 items-center gap-1.5 rounded px-1 py-0.5 transition-colors hover:bg-white/5 hover:text-foreground"
+        className="flex shrink-0 items-center gap-1.5 rounded px-1 py-0.5 transition-colors hover:bg-accent hover:text-foreground"
       >
         <span
           className={cn(
             "size-1.5 rounded-full",
-            mcpReady ? "bg-emerald-400" : "bg-white/20",
+            mcpReady ? "bg-success" : "bg-muted-foreground/40",
           )}
         />
         <span className="text-primary/90">MCP</span>
@@ -75,7 +75,7 @@ export default function StatusBar({
       <span className="flex-1" />
 
       {mockMode && (
-        <span className="rounded border border-amber-400/25 bg-amber-400/10 px-1 text-amber-300">
+        <span className="rounded border border-warning/25 bg-warning/10 px-1 text-warning">
           Mock
         </span>
       )}

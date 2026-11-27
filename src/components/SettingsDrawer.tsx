@@ -6,6 +6,7 @@ import {
   SETTINGS_EVENT,
   type AppSettings,
 } from "../lib/settings";
+import { THEMES } from "../lib/theme";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -45,6 +46,32 @@ export default function SettingsDrawer({ open, onClose }: Props) {
         </div>
 
         <div className="settings-body">
+          <section className="settings-section">
+            <h3>外观主题</h3>
+
+            <div className="theme-grid" role="radiogroup" aria-label="界面主题">
+              {THEMES.map((theme) => (
+                <button
+                  key={theme.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.theme === theme.id}
+                  className={`theme-card${settings.theme === theme.id ? " is-active" : ""}`}
+                  onClick={() => update({ theme: theme.id })}
+                >
+                  <span
+                    className={`theme-swatch theme-swatch-${theme.id}`}
+                    aria-hidden="true"
+                  />
+                  <span className="settings-copy">
+                    <strong>{theme.label}</strong>
+                    <span className="muted small">{theme.description}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+
           <section className="settings-section">
             <h3>终端</h3>
 
@@ -163,7 +190,7 @@ export default function SettingsDrawer({ open, onClose }: Props) {
           </section>
 
           <p className="settings-note">
-            设置立即生效并应用到所有终端标签。会话日志可能包含敏感输出，请谨慎开启。图标、主题与快捷键自定义将在后续版本加入。
+            设置立即生效并应用到所有终端标签。会话日志可能包含敏感输出，请谨慎开启。主题会应用到界面与终端；图标与快捷键自定义将在后续版本加入。
           </p>
 
           <div className="settings-foot">

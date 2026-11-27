@@ -1,24 +1,23 @@
 :root {
   color-scheme: dark;
-  --bg: #08090a;
-  --bg-elevated: #0a0b0d;
-  --bg-panel: #0d0e11;
-  --bg-hover: #14161a;
-  --border: rgba(255, 255, 255, 0.07);
-  --border-strong: rgba(255, 255, 255, 0.13);
-  --text: #ecedef;
-  --text-dim: #979ca5;
-  --text-muted: var(--text-dim);
-  --text-faint: #656a73;
-  --accent: #7c8cff;
-  --accent-strong: #6d7cff;
-  --accent-soft: rgba(124, 140, 255, 0.13);
-  --danger: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.12);
-  --warning: #fbbf24;
-  --warning-soft: rgba(251, 191, 36, 0.12);
-  --blue: #7dd3fc;
-  --radius: 8px;
+  /* Legacy token names used by the hand-written shell styles below. They alias
+     the canonical theme tokens from index.css, so they follow the active theme. */
+  --bg: var(--background);
+  --bg-elevated: var(--card);
+  --bg-panel: var(--card);
+  --bg-hover: var(--accent);
+  --text: var(--foreground);
+  --text-dim: var(--muted-foreground);
+  --text-muted: var(--muted-foreground);
+  --text-faint: color-mix(in oklab, var(--muted-foreground) 72%, var(--background));
+  --border-strong: var(--input);
+  --brand: var(--primary);
+  --brand-strong: color-mix(in oklab, var(--primary) 85%, var(--foreground));
+  --brand-soft: color-mix(in oklab, var(--primary) 14%, transparent);
+  --danger: var(--destructive);
+  --danger-soft: color-mix(in oklab, var(--destructive) 12%, transparent);
+  --warning-soft: color-mix(in oklab, var(--warning) 12%, transparent);
+  --blue: var(--info);
   --font-ui: "Geist Variable", "Segoe UI Variable Text", "Segoe UI",
     "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
   --font-mono: "Cascadia Code", "JetBrains Mono", "SFMono-Regular", Consolas,
@@ -67,7 +66,7 @@ pre {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #22303f;
+  background: var(--input);
   border-radius: 8px;
   border: 2px solid transparent;
   background-clip: padding-box;
@@ -93,7 +92,7 @@ pre {
   justify-content: space-between;
   padding: 0 18px;
   border-bottom: 1px solid var(--border);
-  background: linear-gradient(180deg, #0c1219, #090d12);
+  background: linear-gradient(180deg, var(--card), var(--background));
 }
 
 .brand {
@@ -108,8 +107,8 @@ pre {
   border-radius: 9px;
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, #8b5cf6, #6d7cff);
-  color: #04141a;
+  background: linear-gradient(135deg, var(--primary), var(--info));
+  color: var(--primary-foreground);
   font-weight: 800;
   font-size: 13px;
   letter-spacing: 0.5px;
@@ -142,7 +141,7 @@ pre {
 
 .chip-mock {
   color: var(--warning);
-  border-color: rgba(251, 191, 36, 0.3);
+  border-color: color-mix(in oklab, var(--warning) 30%, transparent);
   background: var(--warning-soft);
 }
 
@@ -153,9 +152,9 @@ pre {
   gap: 10px;
   padding: 8px 16px;
   font-size: 13px;
-  color: #fecaca;
-  background: rgba(248, 113, 113, 0.12);
-  border-bottom: 1px solid rgba(248, 113, 113, 0.3);
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-bottom: 1px solid color-mix(in oklab, var(--danger) 30%, transparent);
 }
 
 .app-body {
@@ -186,12 +185,12 @@ pre {
 }
 
 .btn-primary {
-  background: var(--accent);
-  color: #04211d;
+  background: var(--brand);
+  color: var(--primary-foreground);
   font-weight: 600;
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-strong);
+  background: var(--brand-strong);
 }
 
 .btn-ghost {
@@ -207,10 +206,10 @@ pre {
 .btn-danger {
   background: var(--danger-soft);
   color: var(--danger);
-  border-color: rgba(248, 113, 113, 0.3);
+  border-color: color-mix(in oklab, var(--danger) 30%, transparent);
 }
 .btn-danger:hover:not(:disabled) {
-  background: rgba(248, 113, 113, 0.2);
+  background: color-mix(in oklab, var(--danger) 20%, transparent);
 }
 
 .icon-btn {
@@ -327,8 +326,8 @@ pre {
   background: var(--bg-hover);
 }
 .connection-card.is-active {
-  background: var(--accent-soft);
-  border-color: rgba(124, 140, 255, 0.28);
+  background: var(--brand-soft);
+  border-color: color-mix(in oklab, var(--brand) 28%, transparent);
 }
 
 .connection-main {
@@ -376,13 +375,13 @@ pre {
   background: var(--text-faint);
 }
 .env-dev {
-  background: #34d399;
+  background: var(--success);
 }
 .env-staging {
-  background: #fbbf24;
+  background: var(--warning);
 }
 .env-prod {
-  background: #f87171;
+  background: var(--danger);
 }
 
 .badge {
@@ -394,26 +393,26 @@ pre {
   white-space: nowrap;
 }
 .badge-dev {
-  color: #6ee7b7;
-  border-color: rgba(52, 211, 153, 0.35);
-  background: rgba(52, 211, 153, 0.1);
+  color: var(--success);
+  border-color: color-mix(in oklab, var(--success) 35%, transparent);
+  background: color-mix(in oklab, var(--success) 10%, transparent);
 }
 .badge-staging {
-  color: #fcd34d;
-  border-color: rgba(251, 191, 36, 0.35);
-  background: rgba(251, 191, 36, 0.1);
+  color: var(--warning);
+  border-color: color-mix(in oklab, var(--warning) 35%, transparent);
+  background: color-mix(in oklab, var(--warning) 10%, transparent);
 }
 .badge-prod {
-  color: #fca5a5;
-  border-color: rgba(248, 113, 113, 0.35);
-  background: rgba(248, 113, 113, 0.1);
+  color: var(--danger);
+  border-color: color-mix(in oklab, var(--danger) 35%, transparent);
+  background: color-mix(in oklab, var(--danger) 10%, transparent);
 }
 
 .mini-badge {
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--accent);
   border: 1px solid var(--border);
   color: var(--text-faint);
   white-space: nowrap;
@@ -422,17 +421,17 @@ pre {
   color: var(--text-faint);
 }
 .mcp-read_only {
-  color: #93c5fd;
-  border-color: rgba(96, 165, 250, 0.3);
+  color: var(--info);
+  border-color: color-mix(in oklab, var(--info) 30%, transparent);
 }
 .mcp-standard_controlled {
-  color: #6ee7b7;
-  border-color: rgba(52, 211, 153, 0.3);
+  color: var(--success);
+  border-color: color-mix(in oklab, var(--success) 30%, transparent);
 }
 .mcp-pty {
-  color: #fca5a5;
-  border-color: rgba(248, 113, 113, 0.4);
-  background: rgba(248, 113, 113, 0.08);
+  color: var(--danger);
+  border-color: color-mix(in oklab, var(--danger) 40%, transparent);
+  background: color-mix(in oklab, var(--danger) 8%, transparent);
 }
 
 .empty-hint {
@@ -479,12 +478,12 @@ pre {
 }
 .status-scaffold {
   background: var(--warning);
-  box-shadow: 0 0 8px rgba(251, 191, 36, 0.5);
+  box-shadow: 0 0 8px color-mix(in oklab, var(--warning) 50%, transparent);
 }
 .status-running,
 .status-ready {
-  background: var(--accent);
-  box-shadow: 0 0 8px rgba(124, 140, 255, 0.5);
+  background: var(--brand);
+  box-shadow: 0 0 8px color-mix(in oklab, var(--brand) 50%, transparent);
 }
 
 .mcp-line {
@@ -552,7 +551,7 @@ pre {
 .tab.is-active {
   color: var(--text);
   background: var(--bg);
-  box-shadow: inset 0 2px 0 var(--accent);
+  box-shadow: inset 0 2px 0 var(--brand);
 }
 
 .tab-close {
@@ -566,7 +565,7 @@ pre {
   font-size: 14px;
 }
 .tab-close:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--accent);
   color: var(--text);
 }
 
@@ -589,7 +588,7 @@ pre {
   height: 6px;
   border-radius: 50%;
   background: var(--warning);
-  box-shadow: 0 0 7px rgba(251, 191, 36, 0.7);
+  box-shadow: 0 0 7px color-mix(in oklab, var(--warning) 70%, transparent);
   flex: 0 0 6px;
 }
 
@@ -603,7 +602,7 @@ pre {
   justify-content: center;
   font-size: 9px;
   color: var(--text-faint);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--accent);
   border: 1px solid var(--border);
 }
 
@@ -627,7 +626,7 @@ pre {
 }
 .empty-icon {
   font-size: 42px;
-  color: var(--accent);
+  color: var(--brand);
   opacity: 0.7;
   margin-bottom: 8px;
 }
@@ -672,7 +671,7 @@ pre {
   background: var(--bg);
 }
 .terminal-pane.is-focused .terminal-toolbar {
-  box-shadow: inset 0 -1px 0 rgba(124, 140, 255, 0.45);
+  box-shadow: inset 0 -1px 0 color-mix(in oklab, var(--brand) 45%, transparent);
 }
 
 .pane-divider {
@@ -688,7 +687,7 @@ pre {
   cursor: row-resize;
 }
 .pane-divider:hover {
-  background: rgba(124, 140, 255, 0.45);
+  background: color-mix(in oklab, var(--brand) 45%, transparent);
 }
 
 body.is-resizing-panes {
@@ -714,7 +713,7 @@ body.is-resizing-panes-column * {
   padding: 6px 8px;
   border-radius: 9px;
   border: 1px solid var(--border-strong);
-  background: rgba(13, 18, 25, 0.96);
+  background: color-mix(in oklab, var(--popover) 96%, transparent);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
 
@@ -728,7 +727,7 @@ body.is-resizing-panes-column * {
   outline: none;
 }
 .terminal-search-input:focus {
-  border-color: rgba(124, 140, 255, 0.5);
+  border-color: color-mix(in oklab, var(--brand) 50%, transparent);
 }
 
 .terminal-toolbar {
@@ -740,7 +739,7 @@ body.is-resizing-panes-column * {
   gap: 8px 12px;
   padding: 8px 14px;
   border-bottom: 1px solid var(--border);
-  background: rgba(13, 18, 25, 0.6);
+  background: color-mix(in oklab, var(--popover) 60%, transparent);
 }
 
 .terminal-identity {
@@ -788,13 +787,13 @@ body.is-resizing-panes-column * {
   transition: background 0.15s, box-shadow 0.15s;
 }
 .mode-switch.is-agent {
-  color: #fcd34d;
-  border-color: rgba(251, 191, 36, 0.4);
+  color: var(--warning);
+  border-color: color-mix(in oklab, var(--warning) 40%, transparent);
   background: var(--warning-soft);
 }
 .mode-switch.is-agent .mode-knob {
   background: var(--warning);
-  box-shadow: 0 0 7px rgba(251, 191, 36, 0.6);
+  box-shadow: 0 0 7px color-mix(in oklab, var(--warning) 60%, transparent);
 }
 
 /* ---------- real SSH PTY status ---------- */
@@ -806,7 +805,7 @@ body.is-resizing-panes-column * {
   padding: 2px 9px;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--accent);
   color: var(--text-dim);
   font-size: 11px;
   white-space: nowrap;
@@ -819,33 +818,33 @@ body.is-resizing-panes-column * {
   background: var(--text-faint);
 }
 .pty-status.pty-connecting {
-  color: #fcd34d;
-  border-color: rgba(251, 191, 36, 0.35);
+  color: var(--warning);
+  border-color: color-mix(in oklab, var(--warning) 35%, transparent);
 }
 .pty-status.pty-connecting::before {
   background: var(--warning);
-  box-shadow: 0 0 6px rgba(251, 191, 36, 0.6);
+  box-shadow: 0 0 6px color-mix(in oklab, var(--warning) 60%, transparent);
 }
 .pty-status.pty-live {
-  color: #6ee7b7;
-  border-color: rgba(52, 211, 153, 0.3);
+  color: var(--success);
+  border-color: color-mix(in oklab, var(--success) 30%, transparent);
 }
 .pty-status.pty-live::before {
-  background: var(--accent);
-  box-shadow: 0 0 7px rgba(124, 140, 255, 0.6);
+  background: var(--brand);
+  box-shadow: 0 0 7px color-mix(in oklab, var(--brand) 60%, transparent);
 }
 .pty-status.pty-error {
-  color: #fca5a5;
-  border-color: rgba(248, 113, 113, 0.35);
+  color: var(--danger);
+  border-color: color-mix(in oklab, var(--danger) 35%, transparent);
 }
 .pty-status.pty-error::before {
-  background: #f87171;
+  background: var(--danger);
 }
 
 /* ---------- host key confirmation ---------- */
 
 .hostkey-modal {
-  width: min(620px, 94vw);
+  width: min(560px, 94vw);
   padding: 18px 20px 0;
 }
 
@@ -873,7 +872,7 @@ body.is-resizing-panes-column * {
 
 .hostkey-fingerprint {
   margin-top: 6px;
-  color: #a7f3d0;
+  color: var(--success);
   white-space: pre-wrap;
   word-break: break-all;
 }
@@ -887,9 +886,9 @@ body.is-resizing-panes-column * {
   margin: 8px 12px 0;
   padding: 8px 12px;
   border-radius: var(--radius);
-  border: 1px solid rgba(248, 113, 113, 0.35);
-  background: rgba(248, 113, 113, 0.08);
-  color: #fca5a5;
+  border: 1px solid color-mix(in oklab, var(--danger) 35%, transparent);
+  background: color-mix(in oklab, var(--danger) 8%, transparent);
+  color: var(--danger);
   font-size: 12px;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -900,7 +899,7 @@ body.is-resizing-panes-column * {
   flex: 1;
   min-height: 0;
   padding: 10px 6px 6px 12px;
-  background: #0a0e13;
+  background: var(--terminal-bg);
   overflow: hidden;
 }
 .xterm-host .xterm {
@@ -910,16 +909,38 @@ body.is-resizing-panes-column * {
   background-color: transparent !important;
 }
 
+/* ---------- overlay layers ---------- */
+/* Pane overlays stay <= 40, the tab bar is z-70, and every blocking layer sits
+   above it. Radix portals the sheet/dialog layers, so their z is raised here
+   instead of editing the generated primitives. */
+
+[data-slot="sheet-overlay"] {
+  z-index: 80;
+  background: var(--overlay);
+}
+[data-slot="sheet-content"] {
+  z-index: 81;
+}
+[data-slot="dialog-overlay"] {
+  z-index: 90;
+  background: var(--overlay);
+}
+[data-slot="dialog-content"] {
+  z-index: 91;
+}
+
 /* ---------- modal & forms ---------- */
 
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  /* Above the tab bar (z-70): a blocking overlay must mask the whole window,
+     otherwise the 38px chrome strip stays bright and clickable. */
+  z-index: 90;
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(3, 6, 10, 0.72);
+  background: var(--overlay);
   backdrop-filter: blur(3px);
 }
 
@@ -974,7 +995,7 @@ body.is-resizing-panes-column * {
 .form-grid label.checkbox-field input[type="checkbox"] {
   width: 15px;
   height: 15px;
-  accent-color: var(--accent);
+  accent-color: var(--brand);
   flex: 0 0 15px;
 }
 
@@ -1000,7 +1021,7 @@ body.is-resizing-panes-column * {
 .form-grid select:focus,
 .form-grid textarea:focus,
 .command-editor:focus {
-  border-color: rgba(124, 140, 255, 0.5);
+  border-color: color-mix(in oklab, var(--brand) 50%, transparent);
 }
 .form-grid textarea {
   resize: vertical;
@@ -1011,9 +1032,9 @@ body.is-resizing-panes-column * {
   padding: 9px 12px;
   border-radius: 8px;
   font-size: 12px;
-  color: #fecaca;
+  color: var(--danger);
   background: var(--danger-soft);
-  border: 1px solid rgba(248, 113, 113, 0.3);
+  border: 1px solid color-mix(in oklab, var(--danger) 30%, transparent);
 }
 
 .modal-foot {
@@ -1034,7 +1055,7 @@ body.is-resizing-panes-column * {
 /* ---------- approval ---------- */
 
 .approval-modal {
-  width: min(640px, 94vw);
+  width: min(680px, 94vw);
   padding: 18px 20px 0;
 }
 
@@ -1059,49 +1080,49 @@ body.is-resizing-panes-column * {
   white-space: nowrap;
 }
 .risk-low {
-  color: #6ee7b7;
-  border-color: rgba(52, 211, 153, 0.3);
-  background: rgba(52, 211, 153, 0.08);
+  color: var(--success);
+  border-color: color-mix(in oklab, var(--success) 30%, transparent);
+  background: color-mix(in oklab, var(--success) 8%, transparent);
 }
 .risk-medium {
-  color: #fcd34d;
-  border-color: rgba(251, 191, 36, 0.3);
-  background: rgba(251, 191, 36, 0.08);
+  color: var(--warning);
+  border-color: color-mix(in oklab, var(--warning) 30%, transparent);
+  background: color-mix(in oklab, var(--warning) 8%, transparent);
 }
 .risk-high,
 .risk-critical {
-  color: #fca5a5;
-  border-color: rgba(248, 113, 113, 0.35);
-  background: rgba(248, 113, 113, 0.1);
+  color: var(--danger);
+  border-color: color-mix(in oklab, var(--danger) 35%, transparent);
+  background: color-mix(in oklab, var(--danger) 10%, transparent);
 }
 .risk-critical {
-  color: #fecaca;
-  background: rgba(248, 113, 113, 0.18);
+  color: var(--danger);
+  background: color-mix(in oklab, var(--danger) 18%, transparent);
 }
 
 .source-agent {
-  color: #fcd34d;
-  border-color: rgba(251, 191, 36, 0.3);
+  color: var(--warning);
+  border-color: color-mix(in oklab, var(--warning) 30%, transparent);
 }
 .source-user {
-  color: #93c5fd;
-  border-color: rgba(96, 165, 250, 0.3);
+  color: var(--info);
+  border-color: color-mix(in oklab, var(--info) 30%, transparent);
 }
 .source-system {
   color: var(--text-dim);
 }
 
 .action-allow {
-  color: #6ee7b7;
-  border-color: rgba(52, 211, 153, 0.3);
+  color: var(--success);
+  border-color: color-mix(in oklab, var(--success) 30%, transparent);
 }
 .action-require_approval {
-  color: #fcd34d;
-  border-color: rgba(251, 191, 36, 0.3);
+  color: var(--warning);
+  border-color: color-mix(in oklab, var(--warning) 30%, transparent);
 }
 .action-block {
-  color: #fca5a5;
-  border-color: rgba(248, 113, 113, 0.35);
+  color: var(--danger);
+  border-color: color-mix(in oklab, var(--danger) 35%, transparent);
 }
 
 .approval-meta {
@@ -1150,9 +1171,9 @@ body.is-resizing-panes-column * {
   margin: 0;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #070b10;
+  background: var(--background);
   border: 1px solid var(--border);
-  color: #a7f3d0;
+  color: var(--success);
   font-size: 12px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -1172,8 +1193,8 @@ body.is-resizing-panes-column * {
   padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: #070b10;
-  color: #a7f3d0;
+  background: var(--background);
+  color: var(--success);
   font-family: var(--font-mono);
   font-size: 12px;
   resize: vertical;
@@ -1193,8 +1214,8 @@ body.is-resizing-panes-column * {
 .drawer-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 50;
-  background: rgba(3, 6, 10, 0.5);
+  z-index: 80;
+  background: var(--overlay);
   display: flex;
   justify-content: flex-end;
 }
@@ -1233,6 +1254,114 @@ body.is-resizing-panes-column * {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+/* Form drawers keep the body scrollable and pin the actions. */
+.drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-right: 2px;
+}
+
+.drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.drawer-section > h3,
+.drawer-section > summary {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.drawer-section + .drawer-section {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.drawer-section > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.drawer-section > summary::-webkit-details-marker {
+  display: none;
+}
+.drawer-section > summary::before {
+  content: "▸";
+  font-size: 10px;
+  color: var(--text-faint);
+}
+.drawer-section[open] > summary::before {
+  content: "▾";
+}
+.drawer-section > summary .summary-meta {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 10.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawer-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.drawer-foot-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Security opt-ins read as a distinct block, not another checkbox row. */
+.danger-zone {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in oklab, var(--danger) 55%, transparent);
+  background: var(--danger-soft);
+}
+.danger-zone input[type="checkbox"] {
+  margin-top: 2px;
+  accent-color: var(--danger);
+}
+.danger-zone-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.danger-zone-copy strong {
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.field-error {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--danger);
+}
+.form-grid input.is-invalid,
+.form-grid select.is-invalid {
+  border-color: var(--danger);
 }
 
 .drawer .search {
@@ -1277,12 +1406,12 @@ body.is-resizing-panes-column * {
 }
 
 .approval-approved {
-  color: #6ee7b7;
-  border-color: rgba(52, 211, 153, 0.3);
+  color: var(--success);
+  border-color: color-mix(in oklab, var(--success) 30%, transparent);
 }
 .approval-rejected {
-  color: #fca5a5;
-  border-color: rgba(248, 113, 113, 0.35);
+  color: var(--danger);
+  border-color: color-mix(in oklab, var(--danger) 35%, transparent);
 }
 
 .audit-detail {
@@ -1293,26 +1422,21 @@ body.is-resizing-panes-column * {
 
 /* ---------- SSH config import ---------- */
 
-.import-modal {
-  width: min(820px, 94vw);
-}
-
-.import-modal .modal-foot {
-  padding: 16px 20px;
-}
-
 .import-body {
-  padding: 14px 20px 0;
-  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .import-warnings {
   margin-bottom: 10px;
   padding: 9px 12px;
   border-radius: 8px;
-  border: 1px solid rgba(251, 191, 36, 0.3);
-  background: rgba(251, 191, 36, 0.08);
-  color: #fcd34d;
+  border: 1px solid color-mix(in oklab, var(--warning) 30%, transparent);
+  background: color-mix(in oklab, var(--warning) 8%, transparent);
+  color: var(--warning);
   font-size: 11px;
   line-height: 1.7;
 }
@@ -1327,12 +1451,13 @@ body.is-resizing-panes-column * {
 }
 
 .import-list {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-height: 46vh;
   overflow-y: auto;
-  padding: 10px 0;
+  padding: 4px 0;
 }
 
 .import-row {
@@ -1354,7 +1479,7 @@ body.is-resizing-panes-column * {
 
 .import-row input[type="checkbox"] {
   margin-top: 3px;
-  accent-color: var(--accent);
+  accent-color: var(--brand);
 }
 
 .import-main {
@@ -1429,7 +1554,7 @@ body.is-resizing-panes-column * {
   outline: none;
 }
 .sftp-path-input:focus {
-  border-color: rgba(124, 140, 255, 0.5);
+  border-color: color-mix(in oklab, var(--brand) 50%, transparent);
 }
 
 .sftp-list {
@@ -1463,7 +1588,7 @@ body.is-resizing-panes-column * {
 
 .sftp-row {
   font-size: 12px;
-  border-bottom: 1px solid rgba(29, 41, 56, 0.6);
+  border-bottom: 1px solid var(--border);
   cursor: default;
 }
 .sftp-row:last-child {
@@ -1493,7 +1618,7 @@ body.is-resizing-panes-column * {
   font-family: var(--font-mono);
 }
 .sftp-icon.is-dir {
-  color: var(--accent);
+  color: var(--brand);
 }
 
 .sftp-row-actions {
@@ -1526,7 +1651,7 @@ body.is-resizing-panes-column * {
 .sftp-progress-bar {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent-strong), var(--accent));
+  background: linear-gradient(90deg, var(--brand-strong), var(--brand));
   transition: width 0.15s linear;
 }
 .sftp-progress-bar.is-indeterminate {
@@ -1546,9 +1671,9 @@ body.is-resizing-panes-column * {
 .sftp-notice {
   padding: 8px 11px;
   border-radius: 8px;
-  border: 1px solid rgba(52, 211, 153, 0.3);
-  background: rgba(52, 211, 153, 0.08);
-  color: #6ee7b7;
+  border: 1px solid color-mix(in oklab, var(--success) 30%, transparent);
+  background: color-mix(in oklab, var(--success) 8%, transparent);
+  color: var(--success);
   font-size: 11px;
 }
 
@@ -1601,7 +1726,7 @@ body.is-resizing-panes-column * {
 }
 .forward-form-grid input:focus,
 .forward-form-grid select:focus {
-  border-color: rgba(124, 140, 255, 0.5);
+  border-color: color-mix(in oklab, var(--brand) 50%, transparent);
 }
 
 .forward-form-actions {
@@ -1627,8 +1752,8 @@ body.is-resizing-panes-column * {
   background: var(--bg-panel);
 }
 .forward-card.is-running {
-  border-color: rgba(124, 140, 255, 0.35);
-  background: rgba(124, 140, 255, 0.05);
+  border-color: color-mix(in oklab, var(--brand) 35%, transparent);
+  background: color-mix(in oklab, var(--brand) 5%, transparent);
 }
 
 .forward-card-head {
@@ -1647,12 +1772,12 @@ body.is-resizing-panes-column * {
   flex: 0 0 7px;
 }
 .forward-status.is-running {
-  background: var(--accent);
-  box-shadow: 0 0 6px rgba(124, 140, 255, 0.6);
+  background: var(--brand);
+  box-shadow: 0 0 6px color-mix(in oklab, var(--brand) 60%, transparent);
 }
 .forward-status.is-error {
   background: var(--danger);
-  box-shadow: 0 0 6px rgba(248, 113, 113, 0.6);
+  box-shadow: 0 0 6px color-mix(in oklab, var(--danger) 60%, transparent);
 }
 
 .forward-route {
@@ -1666,7 +1791,7 @@ body.is-resizing-panes-column * {
 }
 .forward-route code {
   color: var(--text-dim);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--accent);
   border: 1px solid var(--border);
   border-radius: 5px;
   padding: 2px 6px;
@@ -1675,7 +1800,7 @@ body.is-resizing-panes-column * {
 .forward-error {
   margin-top: 6px;
   font-size: 11px;
-  color: #fca5a5;
+  color: var(--danger);
   line-height: 1.5;
 }
 
@@ -1731,7 +1856,7 @@ body.is-resizing-panes-column * {
 
 .settings-row input[type="range"] {
   width: 140px;
-  accent-color: var(--accent);
+  accent-color: var(--brand);
 }
 
 .settings-row select {
@@ -1745,7 +1870,7 @@ body.is-resizing-panes-column * {
 .settings-row input[type="checkbox"] {
   width: 16px;
   height: 16px;
-  accent-color: var(--accent);
+  accent-color: var(--brand);
 }
 
 .settings-note {
@@ -1761,6 +1886,57 @@ body.is-resizing-panes-column * {
   padding: 12px 0 4px;
 }
 
+/* Theme presets preview literal palette values; they are the only allowed
+   hex colors in this file because they must not follow the active theme. */
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.theme-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  color: var(--text);
+  text-align: left;
+}
+.theme-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+.theme-card.is-active {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px var(--brand-soft);
+}
+.theme-swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  flex: 0 0 auto;
+}
+.theme-swatch-midnight {
+  background: linear-gradient(135deg, #08090a 0 55%, #7c8cff 55%);
+}
+.theme-swatch-graphite {
+  background: linear-gradient(135deg, #0b0b0c 0 55%, #e6b566 55%);
+}
+.theme-swatch-nord {
+  background: linear-gradient(135deg, #242933 0 55%, #88c0d0 55%);
+}
+.theme-swatch-daylight {
+  background: linear-gradient(135deg, #f6f7f9 0 55%, #4f5bd5 55%);
+}
+@media (max-width: 900px) {
+  .theme-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ---------- tab rename / drag ---------- */
 
 .tab.is-dragging {
@@ -1771,7 +1947,7 @@ body.is-resizing-panes-column * {
   width: 110px;
   padding: 2px 5px;
   border-radius: 5px;
-  border: 1px solid rgba(124, 140, 255, 0.5);
+  border: 1px solid color-mix(in oklab, var(--brand) 50%, transparent);
   background: var(--bg-panel);
   color: var(--text);
   font-size: 12px;
@@ -1789,7 +1965,7 @@ body.is-resizing-panes-column * {
   padding: 4px;
   border-radius: 9px;
   border: 1px solid var(--border-strong);
-  background: rgba(13, 18, 25, 0.98);
+  background: color-mix(in oklab, var(--popover) 98%, transparent);
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
 }
 .terminal-context-menu button {
@@ -1843,7 +2019,7 @@ body.is-resizing-panes-column * {
   outline: none;
 }
 .auth-prompt-field input:focus {
-  border-color: rgba(124, 140, 255, 0.5);
+  border-color: color-mix(in oklab, var(--brand) 50%, transparent);
 }
 
 /* ---------- paste confirmation ---------- */
@@ -1855,7 +2031,7 @@ body.is-resizing-panes-column * {
 .paste-preview {
   margin: 14px 0 0;
   max-height: 230px;
-  color: #fde68a;
+  color: var(--warning);
 }
 
 @media (max-width: 900px) {
@@ -2003,7 +2179,7 @@ body.is-resizing-panes-column * {
 }
 
 .mcp-policy-row-child {
-  background: rgba(255, 255, 255, 0.015);
+  background: var(--accent);
 }
 
 .mcp-policy-resource {
@@ -2024,7 +2200,7 @@ body.is-resizing-panes-column * {
   gap: 12px;
   padding: 8px 12px 10px 36px;
   border-top: 1px dashed var(--border);
-  background: rgba(255, 255, 255, 0.01);
+  background: var(--accent);
 }
 
 .mcp-policy-capabilities label {
@@ -2068,7 +2244,7 @@ body.is-resizing-panes-column * {
 
 .mcp-policy-tool code {
   min-width: 150px;
-  color: var(--accent);
+  color: var(--brand);
 }
 
 .mcp-policy-tool .muted {
@@ -2092,7 +2268,7 @@ body.is-resizing-panes-column * {
 }
 
 .ok-text {
-  color: #6ee7b7;
+  color: var(--success);
 }
 
 .mcp-policy-resource-text {
@@ -2138,9 +2314,9 @@ body.is-resizing-panes-column * {
 }
 
 .mcp-config-tab.is-active {
-  color: var(--accent);
-  border-color: rgba(124, 140, 255, 0.5);
-  background: rgba(124, 140, 255, 0.08);
+  color: var(--brand);
+  border-color: color-mix(in oklab, var(--brand) 50%, transparent);
+  background: color-mix(in oklab, var(--brand) 8%, transparent);
 }
 
 .mcp-config-path {
@@ -2155,13 +2331,13 @@ body.is-resizing-panes-column * {
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: #0a0e13;
+  background: var(--background);
 }
 
 .mcp-config-code pre {
   margin: 0;
   padding-right: 48px;
-  color: #cbd5e1;
+  color: var(--foreground);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 12px;
   line-height: 1.55;
@@ -2184,7 +2360,7 @@ body.is-resizing-panes-column * {
 /* ---------- unified surfaces & motion ---------- */
 
 .btn-primary {
-  color: #090a12;
+  color: var(--primary-foreground);
 }
 
 .btn-ghost {
@@ -2211,8 +2387,8 @@ input[type="number"]:focus-visible,
 input[type="password"]:focus-visible,
 textarea:focus-visible {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-soft);
 }
 
 select {
@@ -2232,14 +2408,13 @@ select {
 }
 
 .modal-backdrop {
-  background: rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(4px);
   animation: overlay-in 0.18s ease-out both;
 }
 
 .modal {
   border-radius: 12px;
-  background: #111216;
+  background: var(--popover);
   animation: modal-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -2250,7 +2425,7 @@ select {
 .terminal-context-menu {
   border-radius: 8px;
   border: 1px solid var(--border-strong);
-  background: #111216;
+  background: var(--popover);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
   animation: menu-in 0.12s ease-out both;
 }
@@ -2295,5 +2470,5 @@ select {
 input[type="checkbox"],
 input[type="radio"],
 input[type="range"] {
-  accent-color: var(--accent);
+  accent-color: var(--brand);
 }

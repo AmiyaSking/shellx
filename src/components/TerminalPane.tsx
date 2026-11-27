@@ -30,6 +30,7 @@ import {
   SETTINGS_EVENT,
   type AppSettings,
 } from "../lib/settings";
+import { terminalTheme } from "../lib/theme";
 import {
   ENV_LABELS,
   MCP_ACCESS_LABELS,
@@ -89,11 +90,11 @@ const STATUS_LABELS: Record<PtyStatus, string> = {
 };
 
 const STATUS_TONE: Record<PtyStatus, string> = {
-  idle: "bg-white/5 text-muted-foreground",
-  connecting: "bg-amber-400/10 text-amber-300",
-  live: "bg-emerald-400/10 text-emerald-300",
-  closed: "bg-white/5 text-muted-foreground",
-  error: "bg-red-400/10 text-red-300",
+  idle: "bg-accent text-muted-foreground",
+  connecting: "bg-warning/10 text-warning",
+  live: "bg-success/10 text-success",
+  closed: "bg-accent text-muted-foreground",
+  error: "bg-destructive/10 text-destructive",
 };
 
 function isPtyOpenError(value: unknown): value is PtyOpenError {
@@ -230,6 +231,7 @@ export default function TerminalPane({
       term.options.fontSize = next.fontSize;
       term.options.scrollback = next.scrollback;
       term.options.cursorBlink = next.cursorBlink;
+      term.options.theme = terminalTheme(next.theme);
       try {
         fitAddonRef.current?.fit();
       } catch {
@@ -381,21 +383,7 @@ export default function TerminalPane({
       convertEol: false,
       fontFamily:
         '"JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, monospace',
-      theme: {
-        background: "#090a0c",
-        foreground: "#d2d5da",
-        cursor: "#7c8cff",
-        cursorAccent: "#090a0c",
-        selectionBackground: "rgba(124, 140, 255, 0.25)",
-        black: "#1b1d22",
-        red: "#f87171",
-        green: "#4ade80",
-        yellow: "#fbbf24",
-        blue: "#60a5fa",
-        magenta: "#c084fc",
-        cyan: "#22d3ee",
-        white: "#d2d5da",
-      },
+      theme: terminalTheme(settingsRef.current.theme),
     });
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
@@ -894,7 +882,7 @@ export default function TerminalPane({
       style={style}
       onMouseDownCapture={() => onFocus?.()}
     >
-      <div className="@container flex h-9 shrink-0 items-center gap-2 border-b border-border bg-[#0a0b0d] px-3">
+      <div className="@container flex h-9 shrink-0 items-center gap-2 border-b border-border bg-card px-3">
         <div className="flex min-w-0 items-center gap-2">
           <span
             className={cn(
@@ -917,7 +905,7 @@ export default function TerminalPane({
             {connection.username}@{connection.host}:{connection.port}
           </span>
           {connection.jumpHost && (
-            <span className="shrink-0 rounded bg-white/5 px-1 py-px text-[9px] text-muted-foreground">
+            <span className="shrink-0 rounded bg-accent px-1 py-px text-[9px] text-muted-foreground">
               经跳板机
             </span>
           )}
@@ -1033,7 +1021,7 @@ export default function TerminalPane({
                 "ml-1 flex h-5 items-center gap-1 rounded-full border px-1.5 text-[9px] transition-colors",
                 agentMode
                   ? "border-primary/40 bg-primary/15 text-primary"
-                  : "border-border bg-white/[0.03] text-muted-foreground",
+                  : "border-border bg-accent text-muted-foreground",
               )}
               onClick={toggleAgentMode}
               title="切换命令来源身份，用于演示 MCP 授权与审批策略"
@@ -1051,7 +1039,7 @@ export default function TerminalPane({
       </div>
 
       {searchOpen && (
-        <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border bg-[#0a0b0d] px-3">
+        <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border bg-card px-3">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <input
             ref={searchInputRef}

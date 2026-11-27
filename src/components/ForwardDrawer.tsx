@@ -223,7 +223,7 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
       open={open}
       onClose={onClose}
       label="端口转发"
-      width="min(560px,100vw)"
+      size="md"
       onEscapeKeyDown={(event) => {
         if (formOpen) event.preventDefault();
       }}

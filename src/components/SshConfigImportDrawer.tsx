@@ -6,6 +6,7 @@ import type {
   SshConfigHost,
   SshConfigPreview,
 } from "../lib/types";
+import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
   existingConnections: Connection[];
@@ -115,7 +116,7 @@ function resolveJumpTarget(
   );
 }
 
-export default function SshConfigImportDialog({
+export default function SshConfigImportDrawer({
   existingConnections,
   onImported,
   onClose,
@@ -170,14 +171,6 @@ export default function SshConfigImportDialog({
       cancelled = true;
     };
   }, [existingConnections]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const hosts = useMemo(() => preview?.hosts ?? [], [preview]);
   const existingCount = useMemo(
@@ -261,14 +254,47 @@ export default function SshConfigImportDialog({
   };
 
   return (
-    <div className="modal-backdrop" role="presentation">
-      <div
-        className="modal import-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="导入 SSH Config"
-      >
-        <div className="modal-head">
+    <DrawerShell
+      open
+      onClose={onClose}
+      label="导入 SSH Config"
+      size="lg"
+      footer={
+        <>
+          <div className="muted small">
+            认证方式由 IdentityFile 推断，缺少时使用本机 SSH Agent。
+          </div>
+          <div className="drawer-foot-actions">
+            {result ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void onImported(result.imported)}
+              >
+                完成
+              </button>
+            ) : (
+              <>
+                <button type="button" className="btn btn-ghost" onClick={onClose}>
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={
+                    importing || loading || selected.size === 0 || !preview
+                  }
+                  onClick={() => void importSelected()}
+                >
+                  {importing ? "导入中…" : `导入 ${selected.size} 条`}
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      }
+    >
+        <div className="drawer-head">
           <div>
             <h2>导入 OpenSSH Config</h2>
             <p className="muted">
@@ -387,40 +413,6 @@ export default function SshConfigImportDialog({
             </div>
           )}
         </div>
-
-        <div className="modal-foot">
-          <div className="muted small">
-            认证方式由 IdentityFile 推断，缺少时使用本机 SSH Agent。
-          </div>
-          <div className="modal-foot-right">
-            {result ? (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void onImported(result.imported)}
-              >
-                完成
-              </button>
-            ) : (
-              <>
-                <button type="button" className="btn btn-ghost" onClick={onClose}>
-                  取消
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={
-                    importing || loading || selected.size === 0 || !preview
-                  }
-                  onClick={() => void importSelected()}
-                >
-                  {importing ? "导入中…" : `导入 ${selected.size} 条`}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+    </DrawerShell>
   );
 }
