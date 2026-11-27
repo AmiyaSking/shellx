@@ -1101,13 +1101,14 @@ export default function TerminalPane({
         <div className="pty-error-banner" title={errorText}>
           <span>{errorText}</span>
           {hostKeyIssue && (
-            <button
+            <Button
               type="button"
-              className="btn btn-ghost btn-sm"
+              variant="ghost"
+              size="sm"
               onClick={() => void forgetHostKeyAndRetry()}
             >
               移除该主机密钥并重试
-            </button>
+            </Button>
           )}
         </div>
       )}

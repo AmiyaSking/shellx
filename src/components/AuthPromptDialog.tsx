@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { AuthPromptEvent } from "../lib/types";
+import { Button } from "./ui/button";
 
 interface Props {
   prompt: AuthPromptEvent;
@@ -113,22 +114,21 @@ export default function AuthPromptDialog({ prompt, onClose }: Props) {
         <div className="modal-foot">
           <div className="muted small">认证内容不会写入连接配置。</div>
           <div className="modal-foot-right">
-            <button
+            <Button
               type="button"
-              className="btn btn-ghost"
+              variant="outline"
               disabled={busy}
               onClick={() => void cancel()}
             >
               取消连接
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="btn btn-primary"
               disabled={busy}
               onClick={() => void submit()}
             >
               {busy ? "提交中…" : "提交认证"}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

@@ -14,6 +14,7 @@ import {
   type Environment,
   type McpAccessMode,
 } from "../lib/types";
+import { Button } from "./ui/button";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -215,28 +216,28 @@ export default function ConnectionDrawer({
       footer={
         <>
           {onDelete ? (
-            <button
+            <Button
               type="button"
-              className="btn btn-danger btn-sm"
+              variant="destructive"
+              size="sm"
               onClick={onDelete}
             >
               删除连接
-            </button>
+            </Button>
           ) : (
             <span />
           )}
           <div className="drawer-foot-actions">
-            <button type="button" className="btn btn-ghost" onClick={requestClose}>
+            <Button type="button" variant="outline" onClick={requestClose}>
               取消
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               form={FORM_ID}
-              className="btn btn-primary"
               disabled={saving}
             >
               {saving ? "保存中…" : mode === "create" ? "创建连接" : "保存修改"}
-            </button>
+            </Button>
           </div>
         </>
       }
@@ -253,9 +254,9 @@ export default function ConnectionDrawer({
             不会出现在 connections.json 中。
           </p>
         </div>
-        <button className="icon-btn" onClick={requestClose} aria-label="关闭">
+        <Button variant="ghost" size="icon-sm" onClick={requestClose} aria-label="关闭">
           ×
-        </button>
+        </Button>
       </div>
 
       <form

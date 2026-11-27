@@ -13,6 +13,7 @@ import {
   type McpRuleTarget,
   type McpToolState,
 } from "../lib/types";
+import { Button } from "./ui/button";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -290,9 +291,9 @@ export default function McpPolicyDrawer({
       >
         <div className="drawer-head">
           <h2>MCP 权限</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="关闭">
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
             ×
-          </button>
+          </Button>
         </div>
         <p className="muted">{error ?? "读取权限策略中…"}</p>
       </DrawerShell>
@@ -384,9 +385,9 @@ export default function McpPolicyDrawer({
               配置可见连接、访问级别、确认阈值与工具开关。命令级策略、SFTP、端口转发和交互终端共用这份策略。
             </p>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="关闭">
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
             ×
-          </button>
+          </Button>
         </div>
 
         <div className="mcp-policy-summary">
@@ -587,13 +588,14 @@ export default function McpPolicyDrawer({
                         <div key={connection.connectionId}>
                           <div className="mcp-policy-row mcp-policy-row-child">
                             <span className="mcp-policy-resource">
-                              <button
-                                className="icon-btn"
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
                                 onClick={() => toggleExpanded(connection.connectionId)}
                                 aria-label="展开能力例外"
                               >
                                 {isExpanded ? "▾" : "▸"}
-                              </button>
+                              </Button>
                               <span className="mcp-policy-resource-text">
                                 <strong>{connection.alias}</strong>
                                 <small className="muted">
@@ -672,12 +674,14 @@ export default function McpPolicyDrawer({
                                 <span className="muted">不可见</span>
                               )}
                               {onOpenAudit && (
-                                <button
-                                  className="btn btn-ghost btn-sm mcp-policy-audit"
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="mcp-policy-audit"
                                   onClick={() => onOpenAudit(connection.alias)}
                                 >
                                   审计
-                                </button>
+                                </Button>
                               )}
                             </span>
                           </div>
@@ -790,22 +794,23 @@ export default function McpPolicyDrawer({
             {notice && <span className="ok-text">{notice}</span>}
           </div>
           <div className="drawer-actions">
-            <button
-              className="btn btn-ghost btn-sm"
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => {
                 setDraft(snapshot.policy);
                 setNotice(null);
               }}
             >
               还原
-            </button>
-            <button
-              className="btn btn-primary btn-sm"
+            </Button>
+            <Button
+              size="sm"
               disabled={saving}
               onClick={() => void save()}
             >
               {saving ? "保存中…" : "应用"}
-            </button>
+            </Button>
           </div>
         </div>
     </DrawerShell>

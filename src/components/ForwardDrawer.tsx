@@ -7,6 +7,7 @@ import type {
   ForwardRuleInput,
   ForwardStatus,
 } from "../lib/types";
+import { Button } from "./ui/button";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -236,12 +237,12 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
             </p>
           </div>
           <div className="drawer-actions">
-            <button className="btn btn-primary btn-sm" onClick={openNew}>
+            <Button size="sm" onClick={openNew}>
               + 新建
-            </button>
-            <button className="icon-btn" onClick={onClose} aria-label="关闭">
+            </Button>
+            <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
               ×
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -356,19 +357,15 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
             </p>
             {formError && <div className="form-error">{formError}</div>}
             <div className="forward-form-actions">
-              <button
-                className="btn btn-ghost"
-                onClick={() => setFormOpen(false)}
-              >
+              <Button variant="outline" onClick={() => setFormOpen(false)}>
                 取消
-              </button>
-              <button
-                className="btn btn-primary"
+              </Button>
+              <Button
                 disabled={saving}
                 onClick={() => void save()}
               >
                 {saving ? "保存中…" : "保存"}
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -431,35 +428,38 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
                 )}
                 <div className="forward-actions">
                   {!running ? (
-                    <button
-                      className="btn btn-primary btn-sm"
+                    <Button
+                      size="sm"
                       disabled={busyId === rule.id}
                       onClick={() => void start(rule)}
                     >
                       {busyId === rule.id ? "启动中…" : "启动"}
-                    </button>
+                    </Button>
                   ) : (
-                    <button
-                      className="btn btn-ghost btn-sm"
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       disabled={busyId === rule.id}
                       onClick={() => void stop(rule)}
                     >
                       停止
-                    </button>
+                    </Button>
                   )}
-                  <button
-                    className="btn btn-ghost btn-sm"
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => openEdit(rule)}
                   >
                     编辑
-                  </button>
-                  <button
-                    className="btn btn-danger btn-sm"
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
                     disabled={busyId === rule.id}
                     onClick={() => void remove(rule)}
                   >
                     删除
-                  </button>
+                  </Button>
                 </div>
               </div>
             );

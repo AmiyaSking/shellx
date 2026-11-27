@@ -5,6 +5,7 @@ import {
   type Connection,
   type McpServerInfo,
 } from "../lib/types";
+import { Button } from "./ui/button";
 
 interface Props {
   connections: Connection[];
@@ -60,16 +61,17 @@ export default function Sidebar({
           <div className="section-sub">{connections.length} 台服务器</div>
         </div>
         <div className="sidebar-head-actions">
-          <button
-            className="btn btn-ghost btn-sm"
+          <Button
+            variant="ghost"
+            size="sm"
             title="从 ~/.ssh/config 导入"
             onClick={onImport}
           >
             导入
-          </button>
-          <button className="btn btn-primary btn-sm" onClick={onNew}>
+          </Button>
+          <Button size="sm" onClick={onNew}>
             + 新建
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -139,9 +141,10 @@ export default function Sidebar({
                     ))}
                   </div>
                 </div>
-                <button
+                <Button
                   type="button"
-                  className="icon-btn"
+                  variant="ghost"
+                  size="icon-sm"
                   title="编辑连接"
                   onClick={(event) => {
                     event.stopPropagation();
@@ -149,7 +152,7 @@ export default function Sidebar({
                   }}
                 >
                   ⋯
-                </button>
+                </Button>
               </div>
             ))}
           </div>
@@ -189,15 +192,12 @@ export default function Sidebar({
                   : "stdio 传输已就绪，由 MCP 客户端按需启动 `shellx --mcp-stdio`。"}
             </p>
             <div className="mcp-card-actions">
-              <button
-                className="btn btn-ghost btn-sm"
-                onClick={onOpenMcpPolicy}
-              >
+              <Button variant="ghost" size="sm" onClick={onOpenMcpPolicy}>
                 MCP 权限设置
-              </button>
-              <button className="btn btn-ghost btn-sm" onClick={onOpenMcpConfig}>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={onOpenMcpConfig}>
                 客户端配置
-              </button>
+              </Button>
             </div>
           </>
         ) : (

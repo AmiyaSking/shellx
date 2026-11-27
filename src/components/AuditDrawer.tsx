@@ -6,6 +6,7 @@ import {
   RISK_LABELS,
   type AuditEntry,
 } from "../lib/types";
+import { Button } from "./ui/button";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -64,12 +65,17 @@ export default function AuditDrawer({
             </p>
           </div>
           <div className="drawer-actions">
-            <button className="btn btn-ghost btn-sm" onClick={() => void load()}>
+            <Button variant="ghost" size="sm" onClick={() => void load()}>
               刷新
-            </button>
-            <button className="icon-btn" onClick={onClose} aria-label="关闭">
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onClose}
+              aria-label="关闭"
+            >
               ×
-            </button>
+            </Button>
           </div>
         </div>
 

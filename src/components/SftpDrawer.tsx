@@ -8,6 +8,7 @@ import type {
   SftpListing,
   SftpProgressEvent,
 } from "../lib/types";
+import { Button } from "./ui/button";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -300,9 +301,9 @@ export default function SftpDrawer({
               浏览、上传和下载远端文件。主机密钥需先在终端中确认。
             </p>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="关闭">
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
             ×
-          </button>
+          </Button>
         </div>
 
         <div className="sftp-connect-row">
@@ -327,13 +328,13 @@ export default function SftpDrawer({
               </option>
             ))}
           </select>
-          <button
-            className="btn btn-primary btn-sm"
+          <Button
+            size="sm"
             disabled={!connectionId || connecting}
             onClick={() => void connect()}
           >
             {connecting ? "连接中…" : sessionId ? "重新连接" : "连接"}
-          </button>
+          </Button>
           {sessionId && (
             <span className="mini-badge mcp-standard_controlled">已连接</span>
           )}
@@ -345,13 +346,14 @@ export default function SftpDrawer({
         {sessionId && (
           <>
             <div className="sftp-pathbar">
-              <button
-                className="icon-btn"
+              <Button
+                variant="ghost"
+                size="icon-sm"
                 title="上一级"
                 onClick={() => listing && void navigate(parentPath(listing.path))}
               >
                 ↑
-              </button>
+              </Button>
               <input
                 className="sftp-path-input"
                 value={pathInput}
@@ -364,33 +366,37 @@ export default function SftpDrawer({
                   }
                 }}
               />
-              <button
-                className="btn btn-ghost btn-sm"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => void navigate(pathInput)}
               >
                 转到
-              </button>
-              <button
-                className="btn btn-ghost btn-sm"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 disabled={loading}
                 onClick={() => listing && void navigate(listing.path)}
               >
                 刷新
-              </button>
-              <button
-                className="btn btn-ghost btn-sm"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 disabled={busyPath !== null}
                 onClick={() => void makeDirectory()}
               >
                 新建目录
-              </button>
-              <button
-                className="btn btn-ghost btn-sm"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 disabled={busyPath !== null}
                 onClick={() => void upload()}
               >
                 {busyPath === "__upload__" ? "上传中…" : "上传"}
-              </button>
+              </Button>
             </div>
 
             {progress && (
@@ -415,12 +421,13 @@ export default function SftpDrawer({
                       ? ` / ${humanSize(progress.total)} · ${progressPercent}%`
                       : ""}
                   </span>
-                  <button
-                    className="btn btn-ghost btn-sm"
+                  <Button
+                    variant="outline"
+                    size="sm"
                     onClick={() => void cancelTransfer()}
                   >
                     取消
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -461,40 +468,44 @@ export default function SftpDrawer({
                     </span>
                     <div className="sftp-row-actions">
                       {entry.isDir ? (
-                        <button
-                          className="btn btn-ghost btn-sm"
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           disabled={busyPath !== null}
                           onClick={() => void navigate(entry.path)}
                         >
                           打开
-                        </button>
+                        </Button>
                       ) : (
-                        <button
-                          className="btn btn-ghost btn-sm"
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           disabled={busyPath !== null}
                           onClick={() => void download(entry)}
                         >
                           {busyPath === entry.path ? "下载中…" : "下载"}
-                        </button>
+                        </Button>
                       )}
-                      <button
+                      <Button
                         type="button"
-                        className="icon-btn"
+                        variant="ghost"
+                        size="icon-sm"
                         title="重命名"
                         disabled={busyPath !== null}
                         onClick={() => void renameEntry(entry)}
                       >
                         ✎
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
-                        className="icon-btn"
+                        variant="ghost"
+                        size="icon-sm"
                         title="删除"
                         disabled={busyPath !== null}
                         onClick={() => void removeEntry(entry)}
                       >
                         ×
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ))}

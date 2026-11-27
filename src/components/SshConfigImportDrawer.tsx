@@ -6,6 +6,7 @@ import type {
   SshConfigHost,
   SshConfigPreview,
 } from "../lib/types";
+import { Button } from "./ui/button";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -266,28 +267,26 @@ export default function SshConfigImportDrawer({
           </div>
           <div className="drawer-foot-actions">
             {result ? (
-              <button
+              <Button
                 type="button"
-                className="btn btn-primary"
                 onClick={() => void onImported(result.imported)}
               >
                 完成
-              </button>
+              </Button>
             ) : (
               <>
-                <button type="button" className="btn btn-ghost" onClick={onClose}>
+                <Button type="button" variant="outline" onClick={onClose}>
                   取消
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  className="btn btn-primary"
                   disabled={
                     importing || loading || selected.size === 0 || !preview
                   }
                   onClick={() => void importSelected()}
                 >
                   {importing ? "导入中…" : `导入 ${selected.size} 条`}
-                </button>
+                </Button>
               </>
             )}
           </div>
@@ -302,9 +301,9 @@ export default function SshConfigImportDrawer({
               条目；导入后仍是普通 ShellX 连接，可继续编辑。
             </p>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="关闭">
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
             ×
-          </button>
+          </Button>
         </div>
 
         <div className="import-body">

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { writeClipboardText } from "../lib/clipboard";
 import { MCP_CLIENTS, type McpLaunchInfo } from "../lib/mcpClientConfigs";
+import { Button } from "./ui/button";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -57,9 +58,9 @@ export default function McpClientConfigDrawer({ open, onClose }: Props) {
               ShellX MCP Server 的命令，不包含权限或连接范围。
             </p>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="关闭">
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
             ×
-          </button>
+          </Button>
         </div>
 
         {error && <p className="error-text">{error}</p>}
@@ -91,13 +92,15 @@ export default function McpClientConfigDrawer({ open, onClose }: Props) {
             <div className="mcp-config-path">{client.pathHint}</div>
 
             <div className="mcp-config-code">
-              <button
+              <Button
                 type="button"
-                className="btn btn-ghost btn-sm mcp-config-copy"
+                variant="ghost"
+                size="sm"
+                className="mcp-config-copy"
                 onClick={() => void copy()}
               >
                 {copied ? "已复制" : "复制"}
-              </button>
+              </Button>
               <pre>{config}</pre>
             </div>
 
@@ -113,9 +116,9 @@ export default function McpClientConfigDrawer({ open, onClose }: Props) {
         )}
 
         <div className="drawer-actions mcp-config-footer">
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>
+          <Button variant="outline" size="sm" onClick={onClose}>
             关闭
-          </button>
+          </Button>
         </div>
     </DrawerShell>
   );

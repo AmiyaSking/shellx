@@ -1,4 +1,5 @@
 import type { HostKeyPrompt } from "../lib/types";
+import { Button } from "./ui/button";
 
 interface Props {
   hostKey: HostKeyPrompt;
@@ -57,12 +58,12 @@ export default function HostKeyDialog({ hostKey, onTrust, onCancel }: Props) {
         <div className="modal-foot">
           <div className="muted small">不确定时请取消连接。</div>
           <div className="modal-foot-right">
-            <button type="button" className="btn btn-ghost" onClick={onCancel}>
+            <Button type="button" variant="outline" onClick={onCancel}>
               取消连接
-            </button>
-            <button type="button" className="btn btn-primary" onClick={onTrust}>
+            </Button>
+            <Button type="button" onClick={onTrust}>
               信任并连接
-            </button>
+            </Button>
           </div>
         </div>
       </div>

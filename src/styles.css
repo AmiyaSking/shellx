@@ -44,16 +44,20 @@ body {
   overflow: hidden;
 }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
+/* Base layer so component utilities (text-sm, text-primary-foreground, …) can
+   override the native control inheritance instead of losing to it. */
+@layer base {
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
 
-button {
-  cursor: pointer;
+  button {
+    cursor: pointer;
+  }
 }
 
 code,
@@ -161,78 +165,6 @@ pre {
   display: flex;
   flex: 1;
   min-height: 0;
-}
-
-/* ---------- buttons ---------- */
-
-.btn {
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 8px 14px;
-  font-size: 13px;
-  background: transparent;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
-
-.btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.btn-sm {
-  padding: 5px 10px;
-  font-size: 12px;
-}
-
-.btn-primary {
-  background: var(--brand);
-  color: var(--primary-foreground);
-  font-weight: 600;
-}
-.btn-primary:hover:not(:disabled) {
-  background: var(--brand-strong);
-}
-
-.btn-ghost {
-  border-color: var(--border);
-  color: var(--text-dim);
-}
-.btn-ghost:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--border-strong);
-  background: var(--bg-hover);
-}
-
-.btn-danger {
-  background: var(--danger-soft);
-  color: var(--danger);
-  border-color: color-mix(in oklab, var(--danger) 30%, transparent);
-}
-.btn-danger:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--danger) 20%, transparent);
-}
-
-.icon-btn {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-faint);
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  font-size: 16px;
-  line-height: 1;
-}
-.icon-btn:hover {
-  color: var(--text);
-  background: var(--bg-hover);
-}
-.icon-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-.icon-btn:disabled:hover {
-  color: var(--text-faint);
-  background: transparent;
 }
 
 /* ---------- sidebar ---------- */
@@ -2058,7 +1990,7 @@ body.is-resizing-panes-column * {
   margin-top: 8px;
 }
 
-.mcp-card-actions .btn {
+.mcp-card-actions > button {
   flex: 1;
   justify-content: center;
 }
@@ -2359,24 +2291,6 @@ body.is-resizing-panes-column * {
 
 /* ---------- unified surfaces & motion ---------- */
 
-.btn-primary {
-  color: var(--primary-foreground);
-}
-
-.btn-ghost {
-  border-color: transparent;
-}
-.btn-ghost:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--bg-hover);
-}
-
-.btn:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.btn:focus-visible,
-.icon-btn:focus-visible,
 .search:focus-visible,
 .form-grid input:focus-visible,
 .form-grid select:focus-visible,

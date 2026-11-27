@@ -6,6 +6,7 @@ import {
   type ApprovalRequest,
   type CommandOutcome,
 } from "../lib/types";
+import { Button } from "./ui/button";
 
 interface Props {
   approval: ApprovalRequest;
@@ -128,23 +129,22 @@ export default function ApprovalDialog({ approval, onResolved }: Props) {
             审批结果与命令会写入本地审计日志。
           </div>
           <div className="modal-foot-right">
-            <button
+            <Button
               type="button"
-              className="btn btn-danger"
+              variant="destructive"
               disabled={busy}
               autoFocus
               onClick={() => void decide(false)}
             >
               拒绝
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="btn btn-primary"
               disabled={busy}
               onClick={() => void decide(true)}
             >
               {busy ? "处理中…" : editing ? "批准并执行修改后的命令" : "批准并执行"}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

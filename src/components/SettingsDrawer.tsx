@@ -7,6 +7,7 @@ import {
   type AppSettings,
 } from "../lib/settings";
 import { THEMES } from "../lib/theme";
+import { Button } from "./ui/button";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -40,9 +41,9 @@ export default function SettingsDrawer({ open, onClose }: Props) {
             <h2>设置</h2>
             <p className="muted">终端外观与剪贴板行为，保存在本机。</p>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="关闭">
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
             ×
-          </button>
+          </Button>
         </div>
 
         <div className="settings-body">
@@ -194,16 +195,17 @@ export default function SettingsDrawer({ open, onClose }: Props) {
           </p>
 
           <div className="settings-foot">
-            <button
+            <Button
               type="button"
-              className="btn btn-ghost btn-sm"
+              variant="outline"
+              size="sm"
               onClick={() => {
                 setSettings(DEFAULT_SETTINGS);
                 saveSettings(DEFAULT_SETTINGS);
               }}
             >
               恢复默认
-            </button>
+            </Button>
           </div>
         </div>
     </DrawerShell>
