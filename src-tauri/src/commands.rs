@@ -14,6 +14,28 @@ use crate::sftp::{SftpListing, SftpManager, SftpOpened};
 use crate::ssh;
 use crate::ssh_config::{self, SshConfigPreview};
 use crate::state::AppState;
+use crate::tray;
+
+/// Answer to the close confirmation dialog: keep running in the tray, quit, or
+/// stay in the foreground.
+#[tauri::command]
+pub fn confirm_close(
+    app: AppHandle,
+    close_guard: State<'_, tray::CloseGuard>,
+    action: String,
+) -> Result<(), String> {
+    tray::resolve(&app, close_guard.inner(), &action)
+}
+
+/// Persists the close policy (`ask` / `tray` / `exit`) inside the running app so
+/// a later close request never depends on frontend state.
+#[tauri::command]
+pub fn set_close_behavior(
+    close_guard: State<'_, tray::CloseGuard>,
+    behavior: String,
+) -> Result<(), String> {
+    close_guard.set_behavior(&behavior)
+}
 
 #[tauri::command]
 pub fn list_connections(state: State<'_, AppState>) -> Result<Vec<Connection>, String> {

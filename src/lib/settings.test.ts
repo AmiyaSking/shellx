@@ -30,6 +30,20 @@ describe("settings", () => {
     expect(loadSettings().theme).toBe("midnight");
   });
 
+  it("persists the remembered close behavior", () => {
+    expect(loadSettings().closeBehavior).toBe("ask");
+    saveSettings({ ...DEFAULT_SETTINGS, closeBehavior: "tray" });
+    expect(loadSettings().closeBehavior).toBe("tray");
+  });
+
+  it("rejects unknown close behaviors", () => {
+    window.localStorage.setItem(
+      "shellx.settings.v1",
+      JSON.stringify({ closeBehavior: "hibernate" }),
+    );
+    expect(loadSettings().closeBehavior).toBe("ask");
+  });
+
   it("migrates the legacy font-size key", () => {
     window.localStorage.setItem("shellx.fontSize", "18");
     const settings = loadSettings();

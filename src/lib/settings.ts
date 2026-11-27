@@ -3,6 +3,8 @@ import { DEFAULT_THEME, isThemeId, type ThemeId } from "./theme";
 export interface AppSettings {
   /** Built-in appearance preset driving CSS tokens and the terminal palette. */
   theme: ThemeId;
+  /** What closing the window does: ask each time, keep running in the tray, or quit. */
+  closeBehavior: CloseBehavior;
   fontSize: number;
   scrollback: number;
   cursorBlink: boolean;
@@ -20,8 +22,18 @@ const KEY = "shellx.settings.v1";
 const LEGACY_FONT_KEY = "shellx.fontSize";
 export const SETTINGS_EVENT = "shellx:settings";
 
+export const CLOSE_BEHAVIORS = ["ask", "tray", "exit"] as const;
+
+/** Persisted answer to the close confirmation prompt. */
+export type CloseBehavior = (typeof CLOSE_BEHAVIORS)[number];
+
+export function isCloseBehavior(value: unknown): value is CloseBehavior {
+  return CLOSE_BEHAVIORS.some((behavior) => behavior === value);
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: DEFAULT_THEME,
+  closeBehavior: "ask",
   fontSize: 13,
   scrollback: 5000,
   cursorBlink: true,
@@ -38,6 +50,9 @@ function clamp(value: number, min: number, max: number): number {
 function normalize(input: Partial<AppSettings> | null | undefined): AppSettings {
   return {
     theme: isThemeId(input?.theme) ? input.theme : DEFAULT_SETTINGS.theme,
+    closeBehavior: isCloseBehavior(input?.closeBehavior)
+      ? input.closeBehavior
+      : DEFAULT_SETTINGS.closeBehavior,
     fontSize: clamp(
       Number.isFinite(input?.fontSize) ? Number(input?.fontSize) : DEFAULT_SETTINGS.fontSize,
       10,

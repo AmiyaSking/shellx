@@ -5,6 +5,7 @@ import {
   saveSettings,
   SETTINGS_EVENT,
   type AppSettings,
+  type CloseBehavior,
 } from "../lib/settings";
 import { THEMES } from "../lib/theme";
 import { Button } from "./ui/button";
@@ -151,6 +152,31 @@ export default function SettingsDrawer({ open, onClose }: Props) {
                 checked={settings.copyOnSelect}
                 onChange={(event) => update({ copyOnSelect: event.target.checked })}
               />
+            </label>
+          </section>
+
+          <section className="settings-section">
+            <h3>窗口与后台</h3>
+
+            <label className="settings-row">
+              <span className="settings-copy">
+                <strong>关闭窗口时</strong>
+                <span className="muted small">
+                  点 × 或 Alt+F4 后的行为，关闭确认里的「不要再询问」也会改这里
+                </span>
+              </span>
+              <select
+                value={settings.closeBehavior}
+                onChange={(event) =>
+                  update({
+                    closeBehavior: event.target.value as CloseBehavior,
+                  })
+                }
+              >
+                <option value="ask">每次询问</option>
+                <option value="tray">最小化到托盘</option>
+                <option value="exit">直接退出</option>
+              </select>
             </label>
           </section>
 

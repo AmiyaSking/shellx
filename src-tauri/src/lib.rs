@@ -20,6 +20,7 @@ mod shell;
 mod ssh;
 mod ssh_config;
 mod state;
+mod tray;
 mod vault;
 
 use tauri::Manager;
@@ -48,8 +49,11 @@ pub fn run() {
             app.manage(forwards::ForwardManager::new());
             app.manage(sftp::SftpManager::new());
             app.manage(auth_broker::AuthBroker::new());
+            app.manage(tray::CloseGuard::default());
+            tray::build(app)?;
             Ok(())
         })
+        .on_window_event(|window, event| tray::on_window_event(window, event))
         .invoke_handler(tauri::generate_handler![
             commands::list_connections,
             commands::save_connection,
@@ -93,6 +97,8 @@ pub fn run() {
             commands::sftp_rename,
             commands::sftp_cancel,
             commands::sftp_close,
+            commands::confirm_close,
+            commands::set_close_behavior,
         ])
         .build(tauri::generate_context!())
         .expect("error while building ShellX");

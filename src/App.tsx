@@ -9,9 +9,10 @@ import {
 } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Plus, SquareTerminal } from "lucide-react";
-import { api, isTauri } from "./lib/api";
+import { api, isTauri, type CloseAction } from "./lib/api";
 import {
   loadSettings,
+  saveSettings,
   SETTINGS_EVENT,
   type AppSettings,
 } from "./lib/settings";
@@ -26,6 +27,7 @@ import type {
 import { loadWorkspace, saveWorkspace } from "./lib/workspace";
 import AuditDrawer from "./components/AuditDrawer";
 import AuthPromptDialog from "./components/AuthPromptDialog";
+import CloseConfirmDialog from "./components/CloseConfirmDialog";
 import ConnectionDrawer from "./components/ConnectionDrawer";
 import ForwardDrawer from "./components/ForwardDrawer";
 import McpClientConfigDrawer from "./components/McpClientConfigDrawer";
@@ -116,6 +118,8 @@ export default function App() {
     { mode: "create" } | { mode: "edit"; connection: Connection } | null
   >(null);
   const [error, setError] = useState<string | null>(null);
+  /** Live session count while the window close confirmation is open. */
+  const [closePrompt, setClosePrompt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [workspaceReady, setWorkspaceReady] = useState(false);
@@ -126,6 +130,12 @@ export default function App() {
   useEffect(() => {
     applyTheme(settings.theme);
   }, [settings.theme]);
+
+  // The window close handler lives in Rust; keep its policy in sync with the
+  // persisted setting instead of reading frontend state at close time.
+  useEffect(() => {
+    void api.setCloseBehavior(settings.closeBehavior).catch(() => undefined);
+  }, [settings.closeBehavior]);
 
   const connectionById = useMemo(
     () => new Map(connections.map((connection) => [connection.id, connection])),
@@ -210,6 +220,12 @@ export default function App() {
         setAuthPrompts((current) =>
           current.filter((prompt) => prompt.promptId !== payload.promptId),
         );
+      }),
+    );
+    register(
+      listen<number>("app:close-requested", ({ payload }) => {
+        // Rust only emits this when the persisted policy is "ask".
+        setClosePrompt(payload);
       }),
     );
 
@@ -600,6 +616,15 @@ export default function App() {
     setExplorerOpen((open) => !open);
   }, []);
 
+  const resolveClose = useCallback((action: CloseAction, remember: boolean) => {
+    setClosePrompt(null);
+    if (remember && action !== "cancel") {
+      saveSettings({ ...loadSettings(), closeBehavior: action });
+      void api.setCloseBehavior(action).catch(() => undefined);
+    }
+    void api.confirmClose(action).catch(() => undefined);
+  }, []);
+
   const closeSidePanels = useCallback(() => {
     setAuditOpen(false);
     setSettingsOpen(false);
@@ -646,6 +671,7 @@ export default function App() {
       if (
         !mod ||
         connectionEditor ||
+        closePrompt !== null ||
         auditOpen ||
         settingsOpen ||
         forwardOpen ||
@@ -728,6 +754,7 @@ export default function App() {
     activeTabId,
     auditOpen,
     closeActivePane,
+    closePrompt,
     connectionEditor,
     duplicateActiveTab,
     forwardOpen,
@@ -982,6 +1009,10 @@ export default function App() {
             }
             onClose={() => setConnectionEditor(null)}
           />
+        )}
+
+        {closePrompt !== null && (
+          <CloseConfirmDialog sessions={closePrompt} onChoose={resolveClose} />
         )}
 
         {authPrompts[0] && (

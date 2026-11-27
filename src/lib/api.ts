@@ -33,6 +33,8 @@ import type {
 export const isTauri = (): boolean =>
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+/** Answer to the window close prompt; mirrors `confirm_close` in Rust. */
+export type CloseAction = "tray" | "exit" | "cancel";
 export const api = {
   listConnections: (): Promise<Connection[]> =>
     isTauri() ? invoke<Connection[]>("list_connections") : mock.listConnections(),
@@ -158,6 +160,15 @@ export const api = {
   setSessionLogging: (enabled: boolean): Promise<void> =>
     isTauri()
       ? invoke<void>("set_session_logging", { enabled })
+      : Promise.resolve(),
+
+  confirmClose: (action: CloseAction): Promise<void> =>
+    isTauri() ? invoke<void>("confirm_close", { action }) : Promise.resolve(),
+
+  /** Keeps the Rust-side close policy in sync with the persisted setting. */
+  setCloseBehavior: (behavior: "ask" | "tray" | "exit"): Promise<void> =>
+    isTauri()
+      ? invoke<void>("set_close_behavior", { behavior })
       : Promise.resolve(),
 
   previewSshConfig: (): Promise<SshConfigPreview> =>
