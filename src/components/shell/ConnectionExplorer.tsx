@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import {
   Copy,
   Download,
+  Link2,
   MoreHorizontal,
   PanelLeftClose,
   Pencil,
@@ -40,6 +41,7 @@ interface Props {
   onOpen: (connection: Connection) => void;
   onNew: () => void;
   onImport: () => void;
+  onImportAccessClient: () => void;
   onEdit: (connection: Connection) => void;
   onDuplicate: (connection: Connection) => void;
   onImportFile: () => void;
@@ -83,6 +85,7 @@ export default function ConnectionExplorer({
   onOpen,
   onNew,
   onImport,
+  onImportAccessClient,
   onEdit,
   onDuplicate,
   onImportFile,
@@ -156,7 +159,11 @@ export default function ConnectionExplorer({
                   <MoreHorizontal className="size-3.5" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem onSelect={onImportAccessClient}>
+                  <Link2 />
+                  导入 AccessClient 链接
+                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={onImportFile}>
                   <Upload />
                   导入连接文件

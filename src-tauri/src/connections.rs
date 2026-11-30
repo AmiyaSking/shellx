@@ -203,7 +203,7 @@ impl ConnectionStore {
         Ok(summary)
     }
 
-    fn unique_alias(&self, alias: &str) -> String {
+    pub(crate) fn unique_alias(&self, alias: &str) -> String {
         let base = alias.trim();
         let base = if base.is_empty() { "导入的连接" } else { base };
         if !self.connections.iter().any(|item| item.alias == base) {

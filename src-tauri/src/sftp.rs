@@ -18,6 +18,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::oneshot;
 
 use crate::encoding::base64_encode;
+use crate::pty::PtyOpenError;
 use crate::ssh::{self, AuthenticatedSession, ConnectParams};
 
 pub const EVENT_PROGRESS: &str = "sftp:progress";
@@ -93,7 +94,20 @@ impl SftpManager {
         connection_id: String,
         params: ConnectParams,
     ) -> Result<SftpOpened, String> {
-        let entry = on_runtime(async move {
+        self.open_structured(session_id, connection_id, params)
+            .await
+            .map_err(|error| error.message)
+    }
+
+    /// Like [`Self::open`], but preserves the structured host-key rejection so
+    /// the SFTP drawer can ask for fingerprint confirmation and retry.
+    pub async fn open_structured(
+        &self,
+        session_id: String,
+        connection_id: String,
+        params: ConnectParams,
+    ) -> Result<SftpOpened, PtyOpenError> {
+        let entry = on_runtime_structured(async move {
             let ssh = match tokio::time::timeout(
                 Duration::from_secs(20),
                 ssh::connect_authenticated(&params),
@@ -101,27 +115,36 @@ impl SftpManager {
             .await
             {
                 Ok(Ok(session)) => session,
-                Ok(Err(error)) => return Err(error.to_string()),
-                Err(_) => return Err("连接 SSH 服务器超时".to_string()),
+                Ok(Err(error)) => return Err(PtyOpenError::from_ssh(&error)),
+                Err(_) => {
+                    return Err(PtyOpenError::other("连接 SSH 服务器超时"));
+                }
             };
 
             let channel = ssh
                 .handle
                 .channel_open_session()
                 .await
-                .map_err(|error| format!("无法打开 SFTP 通道：{error}"))?;
+                .map_err(|error| {
+                    PtyOpenError::other(format!("无法打开 SFTP 通道：{error}"))
+                })?;
             channel
                 .request_subsystem(true, "sftp")
                 .await
-                .map_err(|error| format!("服务器拒绝 SFTP 子系统：{error}"))?;
+                .map_err(|error| {
+                    PtyOpenError::other(format!("服务器拒绝 SFTP 子系统：{error}"))
+                })?;
             let sftp = SftpSession::new(channel.into_stream())
                 .await
-                .map_err(|error| format!("SFTP 初始化失败：{error}"))?;
-            let path = sftp
-                .canonicalize(".")
+                .map_err(|error| {
+                    PtyOpenError::other(format!("SFTP 初始化失败：{error}"))
+                })?;
+            let path = sftp.canonicalize(".").await.map_err(|error| {
+                PtyOpenError::other(format!("无法读取 SFTP 主目录：{error}"))
+            })?;
+            let entries = list_entries(&sftp, &path)
                 .await
-                .map_err(|error| format!("无法读取 SFTP 主目录：{error}"))?;
-            let entries = list_entries(&sftp, &path).await?;
+                .map_err(|error| PtyOpenError::other(error))?;
 
             Ok((
                 SftpEntry {
@@ -138,7 +161,7 @@ impl SftpManager {
         let mut sessions = self
             .sessions
             .lock()
-            .map_err(|_| "SFTP 会话表内部状态损坏".to_string())?;
+            .map_err(|_| PtyOpenError::other("SFTP 会话表内部状态损坏"))?;
         sessions.insert(session_id.clone(), Arc::new(entry));
         Ok(SftpOpened {
             session_id,
@@ -667,6 +690,22 @@ where
     }
 }
 
+async fn on_runtime_structured<T, F>(future: F) -> Result<T, PtyOpenError>
+where
+    F: Future<Output = Result<T, PtyOpenError>> + Send + 'static,
+    T: Send + 'static,
+{
+    let (sender, receiver) = oneshot::channel();
+    let runtime = crate::pty::runtime().map_err(|error| PtyOpenError::other(error))?;
+    runtime.spawn(async move {
+        let _ = sender.send(future.await);
+    });
+    match receiver.await {
+        Ok(result) => result,
+        Err(_) => Err(PtyOpenError::other("SFTP 后台任务已退出")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -723,6 +762,33 @@ mod tests {
                         .collect::<Vec<_>>()
                 )
             })
+    }
+
+    #[tokio::test]
+    async fn real_sftp_unknown_host_key_is_structured() {
+        let (dir, root) = seed_root();
+        let server =
+            start_sftp_test_server(TestAuthMode::Password("secret".into()), root.clone())
+                .await;
+        let (known_dir, known_hosts) = temp_known_hosts();
+        let manager = SftpManager::new();
+        let mut params = ConnectParams::new("127.0.0.1", server.port, "tester");
+        params.credential = Credential::Password("secret".into());
+        params.known_hosts_path = known_hosts;
+
+        let error = manager
+            .open_structured("sftp-hostkey".into(), "conn-1".into(), params)
+            .await
+            .expect_err("unknown host key must be rejected");
+        assert_eq!(error.kind, "host_key_unknown");
+        let prompt = error.host_key.expect("fingerprint prompt");
+        assert_eq!(prompt.host, "127.0.0.1");
+        assert_eq!(prompt.port, server.port);
+        assert!(prompt.fingerprint.starts_with("SHA256:"));
+
+        drop(server);
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&known_dir).ok();
     }
 
     #[tokio::test]

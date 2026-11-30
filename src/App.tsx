@@ -19,6 +19,7 @@ import {
 } from "./lib/settings";
 import { applyTheme } from "./lib/theme";
 import type {
+  AccessClientImport,
   AuthPromptClosedEvent,
   AuthPromptEvent,
   Connection,
@@ -26,6 +27,7 @@ import type {
   McpServerInfo,
 } from "./lib/types";
 import { loadWorkspace, saveWorkspace } from "./lib/workspace";
+import AccessClientImportDrawer from "./components/AccessClientImportDrawer";
 import AuditDrawer from "./components/AuditDrawer";
 import AuthPromptDialog from "./components/AuthPromptDialog";
 import CloseConfirmDialog from "./components/CloseConfirmDialog";
@@ -111,8 +113,13 @@ export default function App() {
   const [mcpConfigOpen, setMcpConfigOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [accessClientOpen, setAccessClientOpen] = useState(false);
   const [forwardOpen, setForwardOpen] = useState(false);
   const [sftpOpen, setSftpOpen] = useState(false);
+  const [sftpInitialConnectionId, setSftpInitialConnectionId] = useState<
+    string | null
+  >(null);
+  const [sftpAutoConnectRequest, setSftpAutoConnectRequest] = useState(0);
   const [authPrompts, setAuthPrompts] = useState<AuthPromptEvent[]>([]);
   const [mcpInfo, setMcpInfo] = useState<McpServerInfo | null>(null);
   const [connectionEditor, setConnectionEditor] = useState<
@@ -761,16 +768,53 @@ export default function App() {
   const closeSidePanels = useCallback(() => {
     setAuditOpen(false);
     setSettingsOpen(false);
+    setAccessClientOpen(false);
     setForwardOpen(false);
     setSftpOpen(false);
+    setSftpAutoConnectRequest(0);
     setMcpPolicyOpen(false);
     setMcpConfigOpen(false);
   }, []);
 
   const openFiles = useCallback(() => {
     closeSidePanels();
+    setSftpInitialConnectionId(activeConnection?.id ?? null);
     setSftpOpen(true);
+  }, [activeConnection, closeSidePanels]);
+
+  const openAccessClientImport = useCallback(() => {
+    closeSidePanels();
+    setAccessClientOpen(true);
   }, [closeSidePanels]);
+
+  const handleAccessClientImported = useCallback(
+    async (result: AccessClientImport) => {
+      setAccessClientOpen(false);
+      await refreshConnections();
+      await refreshMcpInfo();
+      setError(null);
+      if (result.app === "sftp") {
+        closeSidePanels();
+        setSftpInitialConnectionId(result.connection.id);
+        setSftpAutoConnectRequest((current) => current + 1);
+        setSftpOpen(true);
+        setNotice(
+          `已导入「${result.connection.alias}」，正在打开 SFTP；如为首次连接，请在弹窗中确认网关主机密钥。`,
+        );
+      } else {
+        openConnection(result.connection);
+        setNotice(
+          `已导入「${result.connection.alias}」，正在打开终端；如为首次连接，请在弹窗中确认网关主机密钥。`,
+        );
+      }
+    },
+    [
+      closeSidePanels,
+      openConnection,
+      refreshConnections,
+      refreshMcpInfo,
+    ],
+  );
 
   const openForwards = useCallback(() => {
     closeSidePanels();
@@ -805,6 +849,7 @@ export default function App() {
         !mod ||
         connectionEditor ||
         closePrompt !== null ||
+        accessClientOpen ||
         auditOpen ||
         settingsOpen ||
         forwardOpen ||
@@ -884,6 +929,7 @@ export default function App() {
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
+    accessClientOpen,
     activeTabId,
     auditOpen,
     closeActivePane,
@@ -935,6 +981,7 @@ export default function App() {
             setImportOpen(true);
             setConnectionEditor(null);
           }}
+          onImportAccessClient={openAccessClientImport}
           onEdit={(connection) => setConnectionEditor({ mode: "edit", connection })}
           onDuplicate={handleDuplicateConnection}
           onImportFile={() => void handleImportConnections()}
@@ -1129,9 +1176,19 @@ export default function App() {
         <KeepMounted open={sftpOpen}>
           <SftpDrawer
             connections={connections}
-            initialConnectionId={activeConnection?.id ?? null}
+            initialConnectionId={
+              sftpInitialConnectionId ?? activeConnection?.id ?? null
+            }
+            autoConnectRequest={sftpAutoConnectRequest}
             open={sftpOpen}
             onClose={() => setSftpOpen(false)}
+          />
+        </KeepMounted>
+        <KeepMounted open={accessClientOpen}>
+          <AccessClientImportDrawer
+            open={accessClientOpen}
+            onClose={() => setAccessClientOpen(false)}
+            onImported={handleAccessClientImported}
           />
         </KeepMounted>
 
@@ -1185,6 +1242,7 @@ export default function App() {
             setImportOpen(true);
             setConnectionEditor(null);
           }}
+          onImportAccessClient={openAccessClientImport}
           onOpenFiles={openFiles}
           onOpenForwards={openForwards}
           onOpenMcpPolicy={openMcpPolicy}

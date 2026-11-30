@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   FolderClosed,
   History,
+  Link2,
   PanelLeft,
   Plus,
   Server,
@@ -35,6 +36,7 @@ interface Props {
   onSelectTab: (tabId: string) => void;
   onNewConnection: () => void;
   onImport: () => void;
+  onImportAccessClient: () => void;
   onOpenFiles: () => void;
   onOpenForwards: () => void;
   onOpenMcpPolicy: () => void;
@@ -54,6 +56,7 @@ export default function CommandPalette({
   onSelectTab,
   onNewConnection,
   onImport,
+  onImportAccessClient,
   onOpenFiles,
   onOpenForwards,
   onOpenMcpPolicy,
@@ -165,6 +168,14 @@ export default function CommandPalette({
           >
             <Upload />
             从 SSH config 导入
+          </CommandItem>
+          <CommandItem
+            value="import-accessclient"
+            keywords={["导入", "accessclient", "齐治", "堡垒机", "winscp", "sftp"]}
+            onSelect={() => run(onImportAccessClient)}
+          >
+            <Link2 />
+            从 AccessClient 链接导入
           </CommandItem>
           <CommandItem
             value="open-sftp"

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { McpLaunchInfo } from "./mcpClientConfigs";
 import type {
+  AccessClientImport,
   ApprovalRequest,
   AuditEntry,
   CommandOutcome,
@@ -59,6 +60,14 @@ export const api = {
     isTauri()
       ? invoke<ImportSummary>("import_connections", { path })
       : mock.importConnections(path),
+
+  /** Import a QiZhi `accessclient://` launcher link; desktop only. */
+  importAccessClientLink: (link: string): Promise<AccessClientImport> =>
+    isTauri()
+      ? invoke<AccessClientImport>("import_accessclient_link", { link })
+      : Promise.reject(
+          new Error("浏览器 Mock 模式不支持 AccessClient 链接导入，请使用桌面版"),
+        ),
 
   runCommand: (request: CommandRequest): Promise<CommandOutcome> =>
     isTauri()
@@ -243,10 +252,13 @@ export const api = {
       ? invoke<ForwardStatus[]>("list_forward_statuses")
       : mock.listForwardStatuses(),
 
-  sftpOpen: (connectionId: string): Promise<SftpOpened> =>
+  sftpOpen: (
+    connectionId: string,
+    trustedHostKeys: HostKeyTrust[] = [],
+  ): Promise<SftpOpened> =>
     isTauri()
-      ? invoke<SftpOpened>("sftp_open", { connectionId })
-      : mock.sftpOpen(connectionId),
+      ? invoke<SftpOpened>("sftp_open", { connectionId, trustedHostKeys })
+      : mock.sftpOpen(connectionId, trustedHostKeys),
 
   sftpList: (sessionId: string, path: string): Promise<SftpListing> =>
     isTauri()
@@ -1158,7 +1170,10 @@ const mock = {
     );
   },
 
-  async sftpOpen(_connectionId: string): Promise<SftpOpened> {
+  async sftpOpen(
+    _connectionId: string,
+    _trustedHostKeys: HostKeyTrust[] = [],
+  ): Promise<SftpOpened> {
     return {
       sessionId: nextId("sftp"),
       listing: mockSftpListing("/home/amiya"),

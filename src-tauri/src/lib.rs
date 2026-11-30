@@ -1,3 +1,4 @@
+mod accessclient;
 mod audit;
 mod auth_broker;
 mod commands;
@@ -101,6 +102,7 @@ pub fn run() {
             commands::delete_connection,
             commands::export_connections,
             commands::import_connections,
+            commands::import_accessclient_link,
             commands::preview_command,
             commands::run_command,
             commands::resolve_approval,

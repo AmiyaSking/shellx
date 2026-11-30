@@ -77,6 +77,16 @@ pub fn import_connections(
     state.import_connections(std::path::Path::new(&path))
 }
 
+/// Import a QiZhi `accessclient://` launcher link. The link contains a
+/// one-time password; the frontend never sees it again after this call.
+#[tauri::command]
+pub fn import_accessclient_link(
+    state: State<'_, AppState>,
+    link: String,
+) -> Result<crate::accessclient::AccessClientImport, String> {
+    state.import_accessclient_link(&link)
+}
+
 #[tauri::command]
 pub fn get_start_minimized(ui_state: State<'_, UiStateStore>) -> bool {
     ui_state.start_minimized()
@@ -510,12 +520,18 @@ pub async fn sftp_open(
     sftp: State<'_, SftpManager>,
     broker: State<'_, AuthBroker>,
     connection_id: String,
-) -> Result<SftpOpened, String> {
-    let mut params = state.forward_params(&connection_id)?;
+    trusted_host_keys: Option<Vec<HostKeyTrust>>,
+) -> Result<SftpOpened, PtyOpenError> {
+    let mut params = state
+        .sftp_params_with_trust(
+            &connection_id,
+            trusted_host_keys.unwrap_or_default(),
+        )
+        .map_err(open_error)?;
     params.auth_prompter = Some(broker.prompter(app));
     let session_id = Uuid::new_v4().to_string();
     let opened = sftp
-        .open(session_id, connection_id.clone(), params)
+        .open_structured(session_id, connection_id.clone(), params)
         .await?;
     state.record_pty_event(Some(&connection_id), "SFTP 会话已打开");
     Ok(opened)

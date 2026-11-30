@@ -240,6 +240,17 @@ pub struct PtyOpenError {
 }
 
 impl PtyOpenError {
+    /// Non-SSH failure (for example an SFTP subsystem error). SFTP reuses this
+    /// error shape so the frontend can show one fingerprint dialog for both
+    /// terminal and file-transfer first connections.
+    pub fn other(message: impl Into<String>) -> Self {
+        Self {
+            kind: "other".into(),
+            message: message.into(),
+            host_key: None,
+        }
+    }
+
     pub fn from_ssh(error: &SshError) -> Self {
         match error {
             SshError::HostKeyUnknown {

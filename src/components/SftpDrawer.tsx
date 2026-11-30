@@ -1,19 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { api, isTauri } from "../lib/api";
 import type {
   Connection,
+  HostKeyPrompt,
+  HostKeyTrust,
+  PtyOpenError,
   SftpEntry,
   SftpListing,
   SftpProgressEvent,
 } from "../lib/types";
 import { Button } from "./ui/button";
 import DrawerShell from "./shell/DrawerShell";
+import HostKeyDialog from "./HostKeyDialog";
 
 interface Props {
   connections: Connection[];
   initialConnectionId?: string | null;
+  /** Increment to auto-connect to `initialConnectionId` after an import. */
+  autoConnectRequest?: number;
   open: boolean;
   onClose: () => void;
 }
@@ -44,9 +51,19 @@ function formatDate(value?: string | null): string {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
 }
 
+function isPtyOpenError(value: unknown): value is PtyOpenError {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "kind" in value &&
+    "message" in value
+  );
+}
+
 export default function SftpDrawer({
   connections,
   initialConnectionId,
+  autoConnectRequest = 0,
   open,
   onClose,
 }: Props) {
@@ -64,6 +81,12 @@ export default function SftpDrawer({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [progress, setProgress] = useState<SftpProgressEvent | null>(null);
+  const [pendingHostKey, setPendingHostKey] = useState<HostKeyPrompt | null>(null);
+  const [hostKeyIssue, setHostKeyIssue] = useState<HostKeyPrompt | null>(null);
+  const [autoConnectPending, setAutoConnectPending] = useState(false);
+  const trustedHostKeysRef = useRef<HostKeyTrust[]>([]);
+  const lastAutoConnectRequest = useRef(0);
+  const wasOpen = useRef(false);
   const sessionRef = useRef<string | null>(null);
   const connectSeq = useRef(0);
 
@@ -89,6 +112,37 @@ export default function SftpDrawer({
     return () => unlisten?.();
   }, []);
 
+  useEffect(() => {
+    const opening = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!opening || sessionRef.current) return;
+    if (
+      initialConnectionId &&
+      connections.some((item) => item.id === initialConnectionId)
+    ) {
+      setConnectionId(initialConnectionId);
+    }
+  }, [connections, initialConnectionId, open]);
+
+  useEffect(() => {
+    if (
+      !open ||
+      !autoConnectRequest ||
+      autoConnectRequest === lastAutoConnectRequest.current
+    ) {
+      return;
+    }
+    lastAutoConnectRequest.current = autoConnectRequest;
+    if (
+      !initialConnectionId ||
+      !connections.some((item) => item.id === initialConnectionId)
+    ) {
+      return;
+    }
+    setConnectionId(initialConnectionId);
+    setAutoConnectPending(true);
+  }, [autoConnectRequest, connections, initialConnectionId, open]);
+
   const connect = useCallback(async () => {
     if (!connectionId) return;
     const seq = ++connectSeq.current;
@@ -100,8 +154,13 @@ export default function SftpDrawer({
     setConnecting(true);
     setError(null);
     setNotice(null);
+    setPendingHostKey(null);
+    setHostKeyIssue(null);
     try {
-      const opened = await api.sftpOpen(connectionId);
+      const opened = await api.sftpOpen(
+        connectionId,
+        trustedHostKeysRef.current,
+      );
       if (seq !== connectSeq.current) {
         void api.sftpClose(opened.sessionId).catch(() => {});
         return;
@@ -111,11 +170,82 @@ export default function SftpDrawer({
       setListing(opened.listing);
       setPathInput(opened.listing.path);
     } catch (err) {
-      if (seq === connectSeq.current) setError(String(err));
+      if (seq !== connectSeq.current) return;
+      if (
+        isPtyOpenError(err) &&
+        err.kind === "host_key_unknown" &&
+        err.hostKey
+      ) {
+        setPendingHostKey(err.hostKey);
+        setNotice("首次连接需要确认主机密钥；确认后会自动重试。");
+        return;
+      }
+      if (
+        isPtyOpenError(err) &&
+        err.kind === "host_key_changed" &&
+        err.hostKey
+      ) {
+        setHostKeyIssue(err.hostKey);
+        setError(err.message);
+        return;
+      }
+      setError(isPtyOpenError(err) ? err.message : String(err));
     } finally {
       if (seq === connectSeq.current) setConnecting(false);
     }
   }, [connectionId]);
+
+  useEffect(() => {
+    if (!open || !autoConnectPending || !connectionId) return;
+    setAutoConnectPending(false);
+    void connect();
+  }, [autoConnectPending, connect, connectionId, open]);
+
+  const trustPendingHostKey = useCallback(() => {
+    const prompt = pendingHostKey;
+    if (!prompt) return;
+    trustedHostKeysRef.current = [
+      ...trustedHostKeysRef.current.filter(
+        (entry) =>
+          !(
+            entry.host.toLowerCase() === prompt.host.toLowerCase() &&
+            entry.port === prompt.port
+          ),
+      ),
+      {
+        host: prompt.host,
+        port: prompt.port,
+        fingerprint: prompt.fingerprint,
+      },
+    ];
+    setPendingHostKey(null);
+    void connect();
+  }, [connect, pendingHostKey]);
+
+  const dismissPendingHostKey = () => {
+    setPendingHostKey(null);
+    setNotice("已取消连接（未信任主机密钥）。");
+  };
+
+  const forgetHostKeyAndRetry = useCallback(async () => {
+    const issue = hostKeyIssue;
+    if (!issue) return;
+    try {
+      await api.forgetHostKey(issue.host, issue.port);
+      trustedHostKeysRef.current = trustedHostKeysRef.current.filter(
+        (entry) =>
+          !(
+            entry.host.toLowerCase() === issue.host.toLowerCase() &&
+            entry.port === issue.port
+          ),
+      );
+      setHostKeyIssue(null);
+      setError(null);
+      void connect();
+    } catch (err) {
+      setError(String(err));
+    }
+  }, [connect, hostKeyIssue]);
 
   const navigate = useCallback(
     async (path: string) => {
@@ -298,7 +428,7 @@ export default function SftpDrawer({
           <div>
             <h2>SFTP 文件</h2>
             <p className="muted">
-              浏览、上传和下载远端文件。主机密钥需先在终端中确认。
+              浏览、上传和下载远端文件。首次连接会确认网关主机密钥。
             </p>
           </div>
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
@@ -313,6 +443,9 @@ export default function SftpDrawer({
               setConnectionId(event.target.value);
               setSessionId(null);
               setListing(null);
+              setPendingHostKey(null);
+              setHostKeyIssue(null);
+              setAutoConnectPending(false);
               if (sessionRef.current) {
                 void api.sftpClose(sessionRef.current).catch(() => {});
                 sessionRef.current = null;
@@ -340,7 +473,22 @@ export default function SftpDrawer({
           )}
         </div>
 
-        {error && <div className="form-error">{error}</div>}
+        {error && (
+          <div className="form-error">
+            <div>{error}</div>
+            {hostKeyIssue && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={() => void forgetHostKeyAndRetry()}
+              >
+                移除旧主机密钥并重试
+              </Button>
+            )}
+          </div>
+        )}
         {notice && <div className="sftp-notice">{notice}</div>}
 
         {sessionId && (
@@ -516,13 +664,23 @@ export default function SftpDrawer({
         {!sessionId && !connecting && (
           <div className="empty-hint">
             <p>选择一个连接并点击「连接」开始浏览文件。</p>
-            <p>SFTP 使用独立 SSH 会话，不会影响已打开的终端。</p>
+            <p>SFTP 使用独立 SSH 会话；首次连接会弹出主机密钥确认。</p>
           </div>
         )}
 
         <p className="muted small">
           双击目录进入，双击文件或点击「下载」保存到本机。上传会覆盖同名远端文件。
         </p>
+
+        {pendingHostKey &&
+          createPortal(
+            <HostKeyDialog
+              hostKey={pendingHostKey}
+              onTrust={trustPendingHostKey}
+              onCancel={dismissPendingHostKey}
+            />,
+            document.body,
+          )}
     </DrawerShell>
   );
 }

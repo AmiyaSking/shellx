@@ -7,14 +7,15 @@ use chrono::Utc;
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
+use crate::accessclient::{self, AccessClientImport};
 use crate::audit::AuditLogger;
 use crate::connections::ConnectionStore;
 use crate::forwards::{ForwardRule, ForwardRuleInput, ForwardStore};
 use crate::mcp;
 use crate::mcp_access::{AccessLevel, Capability, McpPolicy};
 use crate::models::{
-    ApprovalDecision, ApprovalRequest, AuditEntry, AuditSource, AuthKind, CommandOutcome,
-    CommandRequest, CommandResult, Connection, ConnectionInput, HostKeyTrust,
+    ApprovalDecision, ApprovalRequest, AuditEntry, AuditSource, AuthKind, AuthMethod,
+    CommandOutcome, CommandRequest, CommandResult, Connection, ConnectionInput, HostKeyTrust,
     McpServerInfo, PolicyAction, PolicyDecision, RiskLevel, SessionInfo,
 };
 use crate::policy::PolicyEngine;
@@ -247,6 +248,105 @@ impl AppState {
         path: &std::path::Path,
     ) -> Result<crate::models::ImportSummary, String> {
         lock(&self.connections)?.import(path)
+    }
+
+    /// Turn a QiZhi `accessclient://` launcher link into a normal ShellX
+    /// connection. The one-time password goes straight to the vault; only
+    /// non-secret metadata is persisted in `connections.json`.
+    ///
+    /// Re-importing the same portal target updates the existing connection's
+    /// token instead of creating a new row every session.
+    pub fn import_accessclient_link(&self, link: &str) -> Result<AccessClientImport, String> {
+        let parsed = accessclient::parse_link(link)?;
+        let remark = if parsed.target.trim().is_empty() {
+            "从 AccessClient 链接导入".to_string()
+        } else {
+            format!("从 AccessClient 链接导入：{}", parsed.target)
+        };
+        let existing = lock(&self.connections)?
+            .list()
+            .into_iter()
+            .find(|connection| {
+                connection.tags.iter().any(|tag| tag == "accessclient")
+                    && connection.host.eq_ignore_ascii_case(&parsed.host)
+                    && connection.port == parsed.port
+                    && connection.username == parsed.username
+                    && connection.remark == remark
+            });
+
+        let input = match existing {
+            Some(connection) => ConnectionInput {
+                id: Some(connection.id),
+                alias: connection.alias,
+                host: parsed.host.clone(),
+                port: parsed.port,
+                username: parsed.username.clone(),
+                group: connection.group,
+                tags: connection.tags,
+                environment: connection.environment,
+                auth: AuthMethod {
+                    kind: AuthKind::Password,
+                    secret_ref: None,
+                    private_key_path: None,
+                },
+                mcp_access: connection.mcp_access,
+                mcp_pty_enabled: connection.mcp_pty_enabled,
+                jump_host: connection.jump_host,
+                remark: remark.clone(),
+                term: connection.term,
+                encoding: connection.encoding,
+                startup_command: connection.startup_command,
+                legacy_algorithms: connection.legacy_algorithms,
+                forward_agent: connection.forward_agent,
+                password: Some(parsed.password.clone()),
+                passphrase: None,
+            },
+            None => {
+                let alias = lock(&self.connections)?.unique_alias(&parsed.alias);
+                ConnectionInput {
+                    id: None,
+                    alias,
+                    host: parsed.host.clone(),
+                    port: parsed.port,
+                    username: parsed.username.clone(),
+                    group: "堡垒机".to_string(),
+                    tags: vec![
+                        "accessclient".to_string(),
+                        format!("accessclient:{}", parsed.app.as_str()),
+                    ],
+                    environment: parsed.environment,
+                    auth: AuthMethod {
+                        kind: AuthKind::Password,
+                        secret_ref: None,
+                        private_key_path: None,
+                    },
+                    mcp_access: Default::default(),
+                    mcp_pty_enabled: false,
+                    jump_host: None,
+                    remark: remark.clone(),
+                    term: "xterm-256color".to_string(),
+                    encoding: "utf-8".to_string(),
+                    startup_command: String::new(),
+                    legacy_algorithms: false,
+                    forward_agent: false,
+                    password: Some(parsed.password),
+                    passphrase: None,
+                }
+            }
+        };
+
+        let connection = self.save_connection(input)?;
+        self.record_pty_event(
+            Some(&connection.id),
+            format!(
+                "从 AccessClient 链接导入连接，准备打开{}",
+                parsed.app.label_zh()
+            ),
+        );
+        Ok(AccessClientImport {
+            connection,
+            app: parsed.app,
+        })
     }
 
     pub fn delete_connection(&self, id: &str) -> Result<(), String> {
@@ -675,7 +775,21 @@ impl AppState {
 
     /// Connection parameters for a file-transfer-only SSH session.
     pub fn sftp_params(&self, connection_id: &str) -> Result<ConnectParams, String> {
-        self.forward_params(connection_id)
+        self.sftp_params_with_trust(connection_id, Vec::new())
+    }
+
+    /// SFTP parameters with fingerprints confirmed in the first-connect
+    /// dialog. The SFTP drawer passes these on a retry so a one-time
+    /// AccessClient token is not spent before the host key is trusted.
+    pub fn sftp_params_with_trust(
+        &self,
+        connection_id: &str,
+        trusted_host_keys: Vec<HostKeyTrust>,
+    ) -> Result<ConnectParams, String> {
+        let (_, mut params) =
+            self.pty_params(connection_id, 80, 24, trusted_host_keys)?;
+        params.agent_forwarding = false;
+        Ok(params)
     }
 
     pub fn list_audit(&self, limit: usize) -> Vec<AuditEntry> {

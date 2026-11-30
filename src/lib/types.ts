@@ -65,6 +65,15 @@ export interface ImportSummary {
   skipped: number;
 }
 
+/** Which surface an imported AccessClient link should open. */
+export type AccessClientApp = "sftp" | "terminal";
+
+/** Result of importing a QiZhi `accessclient://` link. */
+export interface AccessClientImport {
+  connection: Connection;
+  app: AccessClientApp;
+}
+
 export type AuditSource = "user" | "agent" | "system";
 
 export type RiskLevel = "low" | "medium" | "high" | "critical";
@@ -346,7 +355,7 @@ export interface HostKeyPrompt {
   fingerprint: string;
 }
 
-/** Structured rejection from `pty_open`, so the UI can show a fingerprint dialog. */
+/** Structured rejection from `pty_open` / `sftp_open`, so the UI can show a fingerprint dialog. */
 export interface PtyOpenError {
   kind: "host_key_unknown" | "host_key_changed" | "other";
   message: string;
