@@ -143,6 +143,11 @@ export default function App() {
     void api.setStartMinimized(settings.startMinimized).catch(() => undefined);
   }, [settings.startMinimized]);
 
+  // Applies the audit retention window on launch and whenever it changes.
+  useEffect(() => {
+    void api.pruneAudit(settings.auditRetentionDays).catch(() => undefined);
+  }, [settings.auditRetentionDays]);
+
   const connectionById = useMemo(
     () => new Map(connections.map((connection) => [connection.id, connection])),
     [connections],

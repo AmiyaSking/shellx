@@ -72,6 +72,12 @@ export const api = {
       ? invoke<AuditEntry[]>("list_audit_entries", { limit })
       : mock.listAuditEntries(limit),
 
+  pruneAudit: (days: number): Promise<number> =>
+    isTauri() ? invoke<number>("prune_audit", { days }) : Promise.resolve(0),
+
+  exportAudit: (path: string): Promise<number> =>
+    isTauri() ? invoke<number>("export_audit", { path }) : Promise.resolve(0),
+
   mcpServerInfo: (): Promise<McpServerInfo> =>
     isTauri() ? invoke<McpServerInfo>("mcp_server_info") : mock.mcpServerInfo(),
 
@@ -1040,6 +1046,14 @@ const mock = {
 
   async listAuditEntries(limit: number) {
     return mockState.audit.slice(0, limit);
+  },
+
+  async pruneAudit(_days: number) {
+    return 0;
+  },
+
+  async exportAudit(_path: string) {
+    return 0;
   },
 
   async listForwardRules(): Promise<ForwardRule[]> {

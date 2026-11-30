@@ -115,6 +115,19 @@ pub fn list_audit_entries(
     Ok(state.list_audit(limit.unwrap_or(100)))
 }
 
+/// Applies the retention window to the daily audit files; `0` keeps everything.
+#[tauri::command]
+pub fn prune_audit(state: State<'_, AppState>, days: u32) -> Result<usize, String> {
+    state.prune_audit(days)
+}
+
+/// Concatenates every audit file into `path` (JSONL, oldest first) and returns
+/// the exported record count. The path comes from the user's save dialog.
+#[tauri::command]
+pub fn export_audit(state: State<'_, AppState>, path: String) -> Result<usize, String> {
+    state.export_audit(std::path::Path::new(&path))
+}
+
 #[tauri::command]
 pub fn list_sessions(state: State<'_, AppState>) -> Result<Vec<SessionInfo>, String> {
     state.list_sessions()

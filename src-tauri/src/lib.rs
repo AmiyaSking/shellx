@@ -79,6 +79,19 @@ pub fn run() {
             app.manage(tray::CloseGuard::default());
             app.manage(ui_state);
             tray::build(app)?;
+            // A click on a background notification brings the window back.
+            // Registering a handler also switches the plugin to its tracked
+            // path, which is what reports the click ("tap") at all.
+            {
+                use tauri_plugin_notification::NotificationExt;
+                let handle = app.handle().clone();
+                app.notification().on_action(move |performed| {
+                    if performed.action_id() == "tap" {
+                        tray::show_main(&handle);
+                    }
+                })
+                .ok();
+            }
             Ok(())
         })
         .on_window_event(|window, event| tray::on_window_event(window, event))
@@ -90,6 +103,8 @@ pub fn run() {
             commands::run_command,
             commands::resolve_approval,
             commands::list_audit_entries,
+            commands::prune_audit,
+            commands::export_audit,
             commands::list_sessions,
             commands::close_session,
             commands::mcp_server_info,

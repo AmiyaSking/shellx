@@ -230,6 +230,26 @@ export default function SettingsDrawer({ open, onClose }: Props) {
                 }
               />
             </label>
+
+            <label className="settings-row">
+              <span className="settings-copy">
+                <strong>审计日志保留</strong>
+                <span className="muted small">
+                  超过天数的 audit-日期.jsonl 会在启动时清理，0 表示永久保留
+                </span>
+              </span>
+              <input
+                type="number"
+                min={0}
+                max={3650}
+                step={1}
+                value={settings.auditRetentionDays}
+                onChange={(event) =>
+                  update({ auditRetentionDays: Number(event.target.value) })
+                }
+              />
+              <span className="settings-value">天</span>
+            </label>
           </section>
 
           <p className="settings-note">

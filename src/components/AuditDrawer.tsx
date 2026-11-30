@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../lib/api";
+import { save } from "@tauri-apps/plugin-dialog";
+import { api, isTauri } from "../lib/api";
 import {
   ACTION_LABELS,
   ENV_LABELS,
@@ -24,6 +25,7 @@ export default function AuditDrawer({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState(initialFilter);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -34,6 +36,25 @@ export default function AuditDrawer({
       setError(String(err));
     } finally {
       setLoading(false);
+    }
+  }, []);
+
+  const exportLog = useCallback(async () => {
+    try {
+      const stamp = new Date()
+        .toISOString()
+        .slice(0, 19)
+        .replace(/[:T]/g, "-");
+      const path = await save({
+        defaultPath: `shellx-audit-${stamp}.jsonl`,
+        filters: [{ name: "JSONL", extensions: ["jsonl"] }],
+      });
+      if (!path) return;
+      const count = await api.exportAudit(path);
+      setNotice(`已导出 ${count} 条记录到 ${path}`);
+      setError(null);
+    } catch (err) {
+      setError(String(err));
     }
   }, []);
 
@@ -65,6 +86,11 @@ export default function AuditDrawer({
             </p>
           </div>
           <div className="drawer-actions">
+            {isTauri() && (
+              <Button variant="ghost" size="sm" onClick={() => void exportLog()}>
+                导出
+              </Button>
+            )}
             <Button variant="ghost" size="sm" onClick={() => void load()}>
               刷新
             </Button>
@@ -85,6 +111,8 @@ export default function AuditDrawer({
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
         />
+
+        {notice && <p className="muted small">{notice}</p>}
 
         <div className="audit-list">
           {loading && <div className="muted pad">读取中…</div>}

@@ -58,6 +58,14 @@ describe("settings", () => {
     expect(loadSettings().startMinimized).toBe(false);
   });
 
+  it("keeps audit files forever by default and clamps retention days", () => {
+    expect(loadSettings().auditRetentionDays).toBe(0);
+    saveSettings({ ...DEFAULT_SETTINGS, auditRetentionDays: 30.6 });
+    expect(loadSettings().auditRetentionDays).toBe(31);
+    saveSettings({ ...DEFAULT_SETTINGS, auditRetentionDays: -5 });
+    expect(loadSettings().auditRetentionDays).toBe(0);
+  });
+
   it("migrates the legacy font-size key", () => {
     window.localStorage.setItem("shellx.fontSize", "18");
     const settings = loadSettings();

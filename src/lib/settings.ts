@@ -18,6 +18,8 @@ export interface AppSettings {
   restoreWorkspace: boolean;
   /** Write raw PTY output to the app data directory. */
   sessionLogging: boolean;
+  /** Delete daily audit files older than this many days; 0 keeps everything. */
+  auditRetentionDays: number;
 }
 
 const KEY = "shellx.settings.v1";
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   copyOnSelect: false,
   restoreWorkspace: false,
   sessionLogging: false,
+  auditRetentionDays: 0,
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -92,6 +95,15 @@ function normalize(input: Partial<AppSettings> | null | undefined): AppSettings 
       typeof input?.sessionLogging === "boolean"
         ? input.sessionLogging
         : DEFAULT_SETTINGS.sessionLogging,
+    auditRetentionDays: Math.round(
+      clamp(
+        Number.isFinite(input?.auditRetentionDays)
+          ? Number(input?.auditRetentionDays)
+          : DEFAULT_SETTINGS.auditRetentionDays,
+        0,
+        3650,
+      ),
+    ),
   };
 }
 

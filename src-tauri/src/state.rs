@@ -667,6 +667,14 @@ impl AppState {
         self.audit.recent(limit)
     }
 
+    pub fn prune_audit(&self, days: u32) -> Result<usize, String> {
+        self.audit.prune(days)
+    }
+
+    pub fn export_audit(&self, path: &std::path::Path) -> Result<usize, String> {
+        self.audit.export(path)
+    }
+
     pub fn list_sessions(&self) -> Result<Vec<SessionInfo>, String> {
         Ok(lock(&self.sessions)?.list())
     }

@@ -97,6 +97,17 @@ const STATUS_TONE: Record<PtyStatus, string> = {
   error: "bg-destructive/10 text-destructive",
 };
 
+/** Backoff before each automatic reconnect after an unexpected disconnect. */
+const AUTO_RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 15000];
+/** A session that stayed up this long resets the retry budget. */
+const AUTO_RECONNECT_STABLE_MS = 30_000;
+
+interface ReconnectInfo {
+  seconds: number;
+  attempt: number;
+  max: number;
+}
+
 function isPtyOpenError(value: unknown): value is PtyOpenError {
   return (
     typeof value === "object" &&
@@ -152,6 +163,8 @@ export default function TerminalPane({
   const retryOpenRef = useRef<() => void>(() => {});
   const cancelRequestRef = useRef<string | null>(null);
   const cancelledRef = useRef(false);
+  const autoAttemptsRef = useRef(0);
+  const cancelReconnectRef = useRef<(silent: boolean) => void>(() => {});
 
   // Browser-demo REPL state (kept so `npm run dev` still shows something).
   const inputRef = useRef("");
@@ -163,6 +176,7 @@ export default function TerminalPane({
   const [hostKey, setHostKey] = useState<HostKey | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [reconnectInfo, setReconnectInfo] = useState<ReconnectInfo | null>(null);
   const [pendingHostKey, setPendingHostKey] = useState<HostKeyPrompt | null>(null);
   const [hostKeyIssue, setHostKeyIssue] = useState<HostKeyPrompt | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -467,6 +481,56 @@ export default function TerminalPane({
     // Bytes produced before `pty_open` resolved, keyed by session id.
     const early = new Map<string, string[]>();
     let shellExited = false;
+    let autoTimer: number | undefined;
+    let autoCountdown: number | undefined;
+    let stableTimer: number | undefined;
+    let autoPending = false;
+
+    const clearAutoTimers = () => {
+      window.clearTimeout(autoTimer);
+      window.clearInterval(autoCountdown);
+      autoTimer = undefined;
+      autoCountdown = undefined;
+    };
+
+    const stopAutoReconnect = (silent: boolean) => {
+      clearAutoTimers();
+      autoPending = false;
+      autoAttemptsRef.current = 0;
+      setReconnectInfo(null);
+      if (!silent) term.writeln("\x1b[38;5;245m[已取消自动重连]\x1b[0m");
+    };
+    cancelReconnectRef.current = stopAutoReconnect;
+
+    const scheduleAutoReconnect = (reason: string) => {
+      if (disposed || autoPending) return;
+      const attempt = autoAttemptsRef.current + 1;
+      const max = AUTO_RECONNECT_DELAYS_MS.length;
+      if (attempt > max) {
+        setReconnectInfo(null);
+        term.writeln("\x1b[33m[自动重连已达上限，请手动重试]\x1b[0m");
+        return;
+      }
+      autoAttemptsRef.current = attempt;
+      autoPending = true;
+      const delay = AUTO_RECONNECT_DELAYS_MS[attempt - 1];
+      let remaining = Math.ceil(delay / 1000);
+      const info = (): ReconnectInfo => ({ seconds: remaining, attempt, max });
+      setReconnectInfo(info());
+      term.writeln(
+        `\x1b[38;5;245m[${reason}，${remaining} 秒后自动重连（第 ${attempt}/${max} 次）]\x1b[0m`,
+      );
+      autoCountdown = window.setInterval(() => {
+        remaining = Math.max(0, remaining - 1);
+        setReconnectInfo(info());
+      }, 1000);
+      autoTimer = window.setTimeout(() => {
+        clearAutoTimers();
+        autoPending = false;
+        setReconnectInfo(null);
+        void startPty(true);
+      }, delay);
+    };
 
     const writeChunk = (chunkSessionId: string, payload: string) => {
       const bytes = base64ToBytes(payload);
@@ -484,19 +548,27 @@ export default function TerminalPane({
 
     const handleExit = (payload: PtyExitEvent) => {
       shellExited = true;
+      window.clearTimeout(stableTimer);
+      stopAutoReconnect(true);
       setStatus("closed");
       term.write(
         `\r\n\x1b[38;5;245m[远端 shell 已退出 · code ${payload.exitCode ?? "?"}]\x1b[0m\r\n`,
       );
+      sessionId = null;
+      sessionRef.current = null;
       // Drop the backend entry so active-count and audit stay truthful.
       void api.ptyClose(payload.sessionId).catch(() => {});
     };
 
     const handleClosed = (payload: PtyClosedEvent) => {
       if (shellExited) return;
+      window.clearTimeout(stableTimer);
       setStatus("closed");
       term.write(`\r\n\x1b[38;5;245m[${payload.reason}]\x1b[0m\r\n`);
+      sessionId = null;
+      sessionRef.current = null;
       void api.ptyClose(payload.sessionId).catch(() => {});
+      scheduleAutoReconnect(payload.reason);
     };
 
     let listenersReady = false;
@@ -546,12 +618,13 @@ export default function TerminalPane({
       });
     };
 
-    const startPty = async () => {
+    const startPty = async (auto = false) => {
       setStatus("connecting");
       setErrorText(null);
       setHostKey(null);
       setHostKeyIssue(null);
       cancelledRef.current = false;
+      shellExited = false;
 
       try {
         await register();
@@ -577,6 +650,10 @@ export default function TerminalPane({
         sessionRef.current = opened.sessionId;
         setHostKey(opened.hostKey);
         setStatus("live");
+        window.clearTimeout(stableTimer);
+        stableTimer = window.setTimeout(() => {
+          autoAttemptsRef.current = 0;
+        }, AUTO_RECONNECT_STABLE_MS);
         const queued = early.get(sessionId);
         early.clear();
         if (queued) queued.forEach((data) => writeChunk(opened.sessionId, data));
@@ -598,6 +675,7 @@ export default function TerminalPane({
           return;
         }
         if (isPtyOpenError(err) && err.kind === "host_key_unknown" && err.hostKey) {
+          stopAutoReconnect(true);
           setStatus("idle");
           setPendingHostKey(err.hostKey);
           term.writeln(
@@ -606,6 +684,7 @@ export default function TerminalPane({
           return;
         }
         if (isPtyOpenError(err) && err.kind === "host_key_changed" && err.hostKey) {
+          stopAutoReconnect(true);
           setStatus("error");
           setHostKeyIssue(err.hostKey);
           setErrorText(err.message);
@@ -617,9 +696,15 @@ export default function TerminalPane({
           : err instanceof Error
             ? err.message
             : String(err);
-        setStatus("error");
-        setErrorText(message);
         term.writeln(`\x1b[31m✖ ${message}\x1b[0m`);
+        if (auto) {
+          setStatus("closed");
+          setErrorText(message);
+          scheduleAutoReconnect("重连失败");
+        } else {
+          setStatus("error");
+          setErrorText(message);
+        }
       }
     };
     retryOpenRef.current = () => {
@@ -743,6 +828,9 @@ export default function TerminalPane({
       bellSub.dispose();
       selectionSub.dispose();
       window.clearTimeout(selectionTimer);
+      clearAutoTimers();
+      window.clearTimeout(stableTimer);
+      cancelReconnectRef.current = () => {};
       container.removeEventListener("paste", onNativePaste, true);
       searchAddonRef.current = null;
       unlisteners.forEach((unlisten) => unlisten());
@@ -792,6 +880,7 @@ export default function TerminalPane({
   };
 
   const reconnect = () => {
+    cancelReconnectRef.current(true);
     setApproval(null);
     setPendingHostKey(null);
     setHostKeyIssue(null);
@@ -972,7 +1061,7 @@ export default function TerminalPane({
                 STATUS_TONE[status],
               )}
             >
-              {STATUS_LABELS[status]}
+              {reconnectInfo ? "等待重连" : STATUS_LABELS[status]}
             </span>
           )}
           {PTY_CAPABLE && hostKey && (
@@ -995,7 +1084,24 @@ export default function TerminalPane({
               取消
             </Button>
           )}
-          {PTY_CAPABLE && (status === "error" || status === "closed") && (
+          {PTY_CAPABLE && reconnectInfo && (
+            <span className="ml-1 text-[10.5px] text-muted-foreground">
+              自动重连 {reconnectInfo.attempt}/{reconnectInfo.max} ·{" "}
+              {reconnectInfo.seconds}s
+            </span>
+          )}
+          {PTY_CAPABLE && reconnectInfo && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => cancelReconnectRef.current(false)}
+              className="ml-1 text-[10.5px] font-normal"
+            >
+              取消重连
+            </Button>
+          )}
+          {PTY_CAPABLE && !reconnectInfo && (status === "error" || status === "closed") && (
             <Button
               type="button"
               variant="ghost"
