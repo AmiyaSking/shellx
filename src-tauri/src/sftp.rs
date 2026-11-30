@@ -33,6 +33,13 @@ pub struct SftpProgressEvent {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SftpUploadSummary {
+    pub files: usize,
+    pub bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SftpEntryInfo {
     pub name: String,
     pub path: String,
@@ -305,13 +312,13 @@ impl SftpManager {
             let mut local = tokio::fs::File::create(&local_path)
                 .await
                 .map_err(|error| format!("无法创建本地文件：{error}"))?;
+            let sink = progress_sink(app, session_for_task, "download");
             let bytes = copy_with_progress(
                 &mut remote,
                 &mut local,
+                0,
                 total,
-                &app,
-                &session_for_task,
-                "download",
+                Some(sink.as_ref()),
                 cancel_for_task,
             )
             .await;
@@ -348,19 +355,115 @@ impl SftpManager {
                 .create(remote_path)
                 .await
                 .map_err(|error| format!("无法创建远端文件：{error}"))?;
+            let sink = progress_sink(app, session_for_task, "upload");
             let bytes = copy_with_progress(
                 &mut local,
                 &mut remote,
+                0,
                 total,
-                &app,
-                &session_for_task,
-                "upload",
+                Some(sink.as_ref()),
                 cancel_for_task,
             )
             .await;
             // Close the remote handle even when the transfer was cancelled.
             let _ = remote.close().await;
             bytes
+        })
+        .await;
+        self.end_transfer(&transfer_session, &cancel);
+        result
+    }
+
+    /// Uploads a local directory tree under `remote_dir`, keeping the folder
+    /// name and the relative structure. Runs as one transfer slot so cancel and
+    /// progress behave like a single file.
+    pub async fn upload_dir(
+        &self,
+        app: AppHandle,
+        session_id: &str,
+        local_dir: String,
+        remote_dir: String,
+    ) -> Result<SftpUploadSummary, String> {
+        let sink = progress_sink(app, session_id.to_string(), "upload");
+        self.upload_dir_with(Some(sink), session_id, local_dir, remote_dir)
+            .await
+    }
+
+    /// Core directory upload. Taking a progress sink instead of an `AppHandle`
+    /// keeps the transfer free of the windowing runtime, which lets tests drive
+    /// it without a Tauri app.
+    async fn upload_dir_with(
+        &self,
+        progress: Option<ProgressSink>,
+        session_id: &str,
+        local_dir: String,
+        remote_dir: String,
+    ) -> Result<SftpUploadSummary, String> {
+        let root = std::path::PathBuf::from(&local_dir);
+        if !root.is_dir() {
+            return Err("请选择一个本地目录".into());
+        }
+        let base_name = root
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(|name| name.to_string())
+            .ok_or_else(|| "无法解析目录名".to_string())?;
+        let sftp = self.sftp(session_id)?;
+        let cancel = self.begin_transfer(session_id)?;
+        let transfer_session = session_id.to_string();
+        let cancel_for_task = cancel.clone();
+        let result = on_runtime(async move {
+            let tree = collect_upload_tree(&root)?;
+            let remote_root = join_remote(&remote_dir, &base_name);
+
+            let mut dirs: Vec<String> = tree
+                .dirs
+                .iter()
+                .map(|relative| {
+                    if relative.is_empty() {
+                        remote_root.clone()
+                    } else {
+                        join_remote(&remote_root, relative)
+                    }
+                })
+                .collect();
+            // Lexicographic order guarantees a parent is created before its children.
+            dirs.sort();
+            dirs.dedup();
+            for dir in &dirs {
+                ensure_remote_dir(&sftp, dir).await?;
+            }
+
+            let mut bytes = 0u64;
+            let mut uploaded = 0usize;
+            for file in tree.files {
+                if cancel_for_task.load(Ordering::Relaxed) {
+                    return Err("传输已取消".to_string());
+                }
+                let remote_path = join_remote(&remote_root, &file.remote_rel);
+                let mut local = tokio::fs::File::open(&file.local).await.map_err(|error| {
+                    format!("无法读取本地文件 {}：{error}", file.local.display())
+                })?;
+                let mut remote = sftp.create(remote_path.clone()).await.map_err(|error| {
+                    format!("无法创建远端文件 {remote_path}：{error}")
+                })?;
+                let copied = copy_with_progress(
+                    &mut local,
+                    &mut remote,
+                    bytes,
+                    tree.total,
+                    progress.as_deref(),
+                    cancel_for_task.clone(),
+                )
+                .await;
+                let _ = remote.close().await;
+                bytes += copied?;
+                uploaded += 1;
+            }
+            Ok(SftpUploadSummary {
+                files: uploaded,
+                bytes,
+            })
         })
         .await;
         self.end_transfer(&transfer_session, &cancel);
@@ -588,10 +691,9 @@ async fn remove_dir_recursive(sftp: &SftpSession, root: &str) -> Result<(), Stri
 async fn copy_with_progress<R, W>(
     reader: &mut R,
     writer: &mut W,
+    base: u64,
     total: u64,
-    app: &AppHandle,
-    session_id: &str,
-    direction: &str,
+    progress: Option<&(dyn Fn(u64, u64) + Send + Sync)>,
     cancel: Arc<AtomicBool>,
 ) -> Result<u64, String>
 where
@@ -601,7 +703,9 @@ where
     let mut buffer = vec![0u8; 64 * 1024];
     let mut transferred = 0u64;
     let mut last_emit = Instant::now();
-    emit_progress(app, session_id, direction, 0, total);
+    if let Some(progress) = progress {
+        progress(base, total);
+    }
 
     loop {
         if cancel.load(Ordering::Relaxed) {
@@ -619,8 +723,10 @@ where
             .await
             .map_err(|error| format!("传输写入失败：{error}"))?;
         transferred += read as u64;
-        if last_emit.elapsed() >= Duration::from_millis(120) || transferred == total {
-            emit_progress(app, session_id, direction, transferred, total);
+        if last_emit.elapsed() >= Duration::from_millis(120) || base + transferred == total {
+            if let Some(progress) = progress {
+                progress(base + transferred, total);
+            }
             last_emit = Instant::now();
         }
     }
@@ -629,26 +735,108 @@ where
         return Err("传输已取消".to_string());
     }
     let _ = writer.flush().await;
-    emit_progress(app, session_id, direction, transferred, total);
+    if let Some(progress) = progress {
+        progress(base + transferred, total);
+    }
     Ok(transferred)
 }
 
-fn emit_progress(
-    app: &AppHandle,
-    session_id: &str,
-    direction: &str,
-    transferred: u64,
+/// Progress callback shared by downloads and uploads. Decoupling it from
+/// `AppHandle` keeps the transfer code testable without a Tauri app.
+type ProgressSink = Arc<dyn Fn(u64, u64) + Send + Sync>;
+
+fn progress_sink(app: AppHandle, session_id: String, direction: &'static str) -> ProgressSink {
+    Arc::new(move |transferred, total| {
+        let _ = app.emit(
+            EVENT_PROGRESS,
+            SftpProgressEvent {
+                session_id: session_id.clone(),
+                direction: direction.to_string(),
+                transferred,
+                total,
+            },
+        );
+    })
+}
+
+/// One local file destined for a remote path relative to the uploaded folder.
+struct UploadFile {
+    local: std::path::PathBuf,
+    remote_rel: String,
+}
+
+struct UploadTree {
+    files: Vec<UploadFile>,
+    /// Relative directory paths, `""` meaning the root of the uploaded folder.
+    dirs: Vec<String>,
     total: u64,
-) {
-    let _ = app.emit(
-        EVENT_PROGRESS,
-        SftpProgressEvent {
-            session_id: session_id.to_string(),
-            direction: direction.to_string(),
-            transferred,
-            total,
-        },
-    );
+}
+
+/// Walks `root` without following symlinks. Relative paths always use `/` so
+/// they can be joined onto remote paths verbatim.
+fn collect_upload_tree(root: &std::path::Path) -> Result<UploadTree, String> {
+    let mut files = Vec::new();
+    let mut dirs = Vec::new();
+    let mut total = 0u64;
+    let mut stack = vec![(root.to_path_buf(), String::new())];
+
+    while let Some((dir, prefix)) = stack.pop() {
+        dirs.push(prefix.clone());
+        let entries = std::fs::read_dir(&dir)
+            .map_err(|error| format!("无法读取本地目录 {}：{error}", dir.display()))?;
+        for entry in entries {
+            let entry =
+                entry.map_err(|error| format!("无法读取本地目录项：{error}"))?;
+            let file_type = entry
+                .file_type()
+                .map_err(|error| format!("无法读取文件类型：{error}"))?;
+            if file_type.is_symlink() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            let relative = if prefix.is_empty() {
+                name
+            } else {
+                format!("{prefix}/{name}")
+            };
+            if file_type.is_dir() {
+                stack.push((entry.path(), relative));
+            } else if file_type.is_file() {
+                total += entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+                files.push(UploadFile {
+                    local: entry.path(),
+                    remote_rel: relative,
+                });
+            }
+        }
+    }
+
+    files.sort_by(|a, b| a.remote_rel.cmp(&b.remote_rel));
+    dirs.sort();
+    dirs.dedup();
+    Ok(UploadTree { files, dirs, total })
+}
+
+fn join_remote(parent: &str, child: &str) -> String {
+    let parent = parent.trim_end_matches('/');
+    if parent.is_empty() {
+        format!("/{child}")
+    } else {
+        format!("{parent}/{child}")
+    }
+}
+
+/// Creates `path` unless a directory already exists there. An existing file at
+/// the same path is an error rather than a silent overwrite.
+async fn ensure_remote_dir(sftp: &SftpSession, path: &str) -> Result<(), String> {
+    if sftp.create_dir(path.to_string()).await.is_ok() {
+        return Ok(());
+    }
+    match sftp.metadata(path.to_string()).await {
+        Ok(metadata) if metadata.is_dir() => Ok(()),
+        Ok(_) => Err(format!("远端路径已存在且不是目录：{path}")),
+        Err(_) => Err(format!("无法创建远端目录：{path}")),
+    }
 }
 
 async fn on_runtime<T, F>(future: F) -> Result<T, String>
@@ -901,6 +1089,69 @@ mod tests {
 
         sftp.close().await.expect("close SFTP session");
         drop(ssh);
+        drop(server);
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&known_dir).ok();
+    }
+
+    #[test]
+    fn local_tree_walk_uses_forward_slashes_and_includes_empty_dirs() {
+        let base = std::env::temp_dir().join(format!(
+            "shellx-upload-tree-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(base.join("a").join("b")).unwrap();
+        std::fs::create_dir_all(base.join("empty")).unwrap();
+        std::fs::write(base.join("x.txt"), b"1234").unwrap();
+        std::fs::write(base.join("a").join("b").join("y.txt"), b"567").unwrap();
+
+        let tree = collect_upload_tree(&base).expect("walk tree");
+        assert_eq!(tree.total, 7);
+        let files: Vec<&str> = tree.files.iter().map(|file| file.remote_rel.as_str()).collect();
+        assert_eq!(files, ["a/b/y.txt", "x.txt"]);
+        let dirs: Vec<&str> = tree.dirs.iter().map(String::as_str).collect();
+        assert_eq!(dirs, ["", "a", "a/b", "empty"]);
+        std::fs::remove_dir_all(&base).ok();
+    }
+
+    #[tokio::test]
+    async fn real_sftp_uploads_a_directory_tree() {
+        let (dir, root) = seed_root();
+        let server =
+            start_sftp_test_server(TestAuthMode::Password("secret".into()), root.clone())
+                .await;
+        let (known_dir, known_hosts) = temp_known_hosts();
+        let manager = SftpManager::new();
+        open_session(&manager, &server, &known_hosts, "sftp-it-dir").await;
+
+        let local = dir.join("bundle");
+        std::fs::create_dir_all(local.join("sub")).unwrap();
+        std::fs::create_dir_all(local.join("empty")).unwrap();
+        std::fs::write(local.join("top.txt"), b"top").unwrap();
+        std::fs::write(local.join("sub").join("deep.txt"), b"deep!").unwrap();
+
+        let summary = manager
+            .upload_dir_with(
+                None,
+                "sftp-it-dir",
+                local.to_string_lossy().into_owned(),
+                "/".into(),
+            )
+            .await
+            .expect("upload directory");
+        assert_eq!(summary.files, 2);
+        assert_eq!(summary.bytes, 8);
+        assert_eq!(
+            std::fs::read(root.join("bundle").join("top.txt")).unwrap(),
+            b"top"
+        );
+        assert_eq!(
+            std::fs::read(root.join("bundle").join("sub").join("deep.txt")).unwrap(),
+            b"deep!"
+        );
+        assert!(root.join("bundle").join("empty").is_dir());
+
+        assert!(manager.close("sftp-it-dir").await);
         drop(server);
         std::fs::remove_dir_all(&dir).ok();
         std::fs::remove_dir_all(&known_dir).ok();

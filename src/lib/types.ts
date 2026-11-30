@@ -332,6 +332,11 @@ export interface SftpProgressEvent {
   total: number;
 }
 
+export interface SftpUploadSummary {
+  files: number;
+  bytes: number;
+}
+
 /** A fingerprint the user confirmed in the first-connect dialog. */
 export interface HostKeyTrust {
   host: string;

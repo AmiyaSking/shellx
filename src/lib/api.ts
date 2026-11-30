@@ -28,6 +28,7 @@ import type {
   SftpEntry,
   SftpListing,
   SftpOpened,
+  SftpUploadSummary,
   SshConfigPreview,
 } from "./types";
 
@@ -278,6 +279,19 @@ export const api = {
           remotePath,
         })
       : mock.sftpUpload(sessionId, localPath, remotePath),
+
+  sftpUploadDir: (
+    sessionId: string,
+    localPath: string,
+    remotePath: string,
+  ): Promise<SftpUploadSummary> =>
+    isTauri()
+      ? invoke<SftpUploadSummary>("sftp_upload_dir", {
+          sessionId,
+          localPath,
+          remotePath,
+        })
+      : mock.sftpUploadDir(),
 
   sftpMkdir: (sessionId: string, path: string): Promise<void> =>
     isTauri()
@@ -1198,6 +1212,10 @@ const mock = {
     });
     mockSftpStore(parent, entries);
     return 2048;
+  },
+
+  async sftpUploadDir(): Promise<SftpUploadSummary> {
+    return { files: 0, bytes: 0 };
   },
 
   async sftpMkdir(path: string): Promise<void> {

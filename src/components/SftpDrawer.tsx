@@ -194,6 +194,37 @@ export default function SftpDrawer({
     }
   };
 
+  const uploadDirectory = async () => {
+    const session = sessionRef.current;
+    if (!session || !listing) return;
+    if (!isTauri()) {
+      setError("浏览器 Mock 模式不支持系统文件对话框，请使用桌面版");
+      return;
+    }
+    try {
+      const picked = await openDialog({
+        multiple: false,
+        directory: true,
+        title: "选择要上传的文件夹",
+      });
+      const localPath = Array.isArray(picked) ? picked[0] : picked;
+      if (!localPath || sessionRef.current !== session) return;
+      const name = localPath.split(/[\\/]/).filter(Boolean).pop() || "folder";
+      setBusyPath("__upload_dir__");
+      setError(null);
+      setProgress(null);
+      const summary = await api.sftpUploadDir(session, localPath, listing.path);
+      await navigate(listing.path);
+      setNotice(
+        `已上传目录 ${name}：${summary.files} 个文件，${humanSize(summary.bytes)}`,
+      );
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusyPath(null);
+    }
+  };
+
   const makeDirectory = async () => {
     if (!sessionRef.current || !listing) return;
     const name = window.prompt("新文件夹名称");
@@ -396,6 +427,14 @@ export default function SftpDrawer({
                 onClick={() => void upload()}
               >
                 {busyPath === "__upload__" ? "上传中…" : "上传"}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busyPath !== null}
+                onClick={() => void uploadDirectory()}
+              >
+                {busyPath === "__upload_dir__" ? "上传中…" : "上传目录"}
               </Button>
             </div>
 
