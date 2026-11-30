@@ -8,6 +8,7 @@ import type {
   ForwardStatus,
 } from "../lib/types";
 import { Button } from "./ui/button";
+import ConfirmDialog from "./ConfirmDialog";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -56,6 +57,7 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
   );
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<ForwardRule | null>(null);
 
   const connectionById = useMemo(
     () => new Map(connections.map((connection) => [connection.id, connection])),
@@ -206,7 +208,6 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
   };
 
   const remove = async (rule: ForwardRule) => {
-    if (!window.confirm(`删除转发规则「${rule.remark || rule.id}」？`)) return;
     setBusyId(rule.id);
     setError(null);
     try {
@@ -471,7 +472,7 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
                     variant="destructive"
                     size="sm"
                     disabled={busyId === rule.id}
-                    onClick={() => void remove(rule)}
+                    onClick={() => setPendingDelete(rule)}
                   >
                     删除
                   </Button>
@@ -484,6 +485,21 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
         <p className="muted small">
           每个运行中的规则使用独立 SSH 连接；停止规则会立即中断活动隧道。
         </p>
+
+        {pendingDelete && (
+          <ConfirmDialog
+            title={`删除转发规则「${pendingDelete.remark || pendingDelete.id}」？`}
+            description="正在运行的转发会先停止；规则删除后无法恢复。"
+            confirmLabel="删除"
+            tone="danger"
+            onCancel={() => setPendingDelete(null)}
+            onConfirm={() => {
+              const rule = pendingDelete;
+              setPendingDelete(null);
+              void remove(rule);
+            }}
+          />
+        )}
     </DrawerShell>
   );
 }

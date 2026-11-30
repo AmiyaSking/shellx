@@ -30,6 +30,7 @@ import { loadWorkspace, saveWorkspace } from "./lib/workspace";
 import AuditDrawer from "./components/AuditDrawer";
 import AuthPromptDialog from "./components/AuthPromptDialog";
 import CloseConfirmDialog from "./components/CloseConfirmDialog";
+import ConfirmDialog from "./components/ConfirmDialog";
 import ConnectionDrawer from "./components/ConnectionDrawer";
 import ForwardDrawer from "./components/ForwardDrawer";
 import McpClientConfigDrawer from "./components/McpClientConfigDrawer";
@@ -123,6 +124,8 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   /** Live session count while the window close confirmation is open. */
   const [closePrompt, setClosePrompt] = useState<number | null>(null);
+  /** Connection awaiting a styled delete confirmation. */
+  const [pendingDelete, setPendingDelete] = useState<Connection | null>(null);
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [startMinimizedReady, setStartMinimizedReady] = useState(!isTauri());
@@ -676,9 +679,6 @@ export default function App() {
 
   const handleDelete = useCallback(
     async (connection: Connection) => {
-      if (!window.confirm(`确认删除连接「${connection.alias}」？该操作不会影响远程服务器。`)) {
-        return;
-      }
       try {
         await api.deleteConnection(connection.id);
         const next = tabs.flatMap((tab) => {
@@ -804,6 +804,7 @@ export default function App() {
       if (
         connectionEditor ||
         closePrompt !== null ||
+        pendingDelete !== null ||
         auditOpen ||
         settingsOpen ||
         forwardOpen ||
@@ -891,6 +892,7 @@ export default function App() {
     mcpConfigOpen,
     mcpPolicyOpen,
     paletteOpen,
+    pendingDelete,
     selectTab,
     settings.shortcuts,
     settingsOpen,
@@ -934,6 +936,7 @@ export default function App() {
           }}
           onEdit={(connection) => setConnectionEditor({ mode: "edit", connection })}
           onDuplicate={handleDuplicateConnection}
+          onDelete={(connection) => setPendingDelete(connection)}
           onImportFile={() => void handleImportConnections()}
           onExport={() => void handleExportConnections()}
           onCollapse={() => setExplorerOpen(false)}
@@ -1150,10 +1153,25 @@ export default function App() {
             onSave={handleSaved}
             onDelete={
               connectionEditor.mode === "edit"
-                ? () => handleDelete(connectionEditor.connection)
+                ? () => setPendingDelete(connectionEditor.connection)
                 : undefined
             }
             onClose={() => setConnectionEditor(null)}
+          />
+        )}
+
+        {pendingDelete && (
+          <ConfirmDialog
+            title={`删除连接「${pendingDelete.alias}」？`}
+            description="连接配置与已保存的密码、密钥口令会被删除；远程服务器不受影响。"
+            confirmLabel="删除连接"
+            tone="danger"
+            onCancel={() => setPendingDelete(null)}
+            onConfirm={() => {
+              const target = pendingDelete;
+              setPendingDelete(null);
+              void handleDelete(target);
+            }}
           />
         )}
 

@@ -9,6 +9,7 @@ import type {
   SftpProgressEvent,
 } from "../lib/types";
 import { Button } from "./ui/button";
+import ConfirmDialog from "./ConfirmDialog";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -63,6 +64,7 @@ export default function SftpDrawer({
   const [busyPath, setBusyPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<SftpEntry | null>(null);
   const [progress, setProgress] = useState<SftpProgressEvent | null>(null);
   const sessionRef = useRef<string | null>(null);
   const connectSeq = useRef(0);
@@ -273,12 +275,6 @@ export default function SftpDrawer({
 
   const removeEntry = async (entry: SftpEntry) => {
     if (!sessionRef.current || !listing) return;
-    const question = entry.isDir
-      ? `删除目录「${entry.name}」及其中的全部内容？此操作不可撤销。`
-      : `删除文件「${entry.name}」？`;
-    if (!window.confirm(question)) {
-      return;
-    }
     setBusyPath(entry.path);
     setError(null);
     try {
@@ -541,7 +537,7 @@ export default function SftpDrawer({
                         size="icon-sm"
                         title="删除"
                         disabled={busyPath !== null}
-                        onClick={() => void removeEntry(entry)}
+                        onClick={() => setPendingRemove(entry)}
                       >
                         ×
                       </Button>
@@ -562,6 +558,25 @@ export default function SftpDrawer({
         <p className="muted small">
           双击目录进入，双击文件或点击「下载」保存到本机。上传会覆盖同名远端文件。
         </p>
+
+        {pendingRemove && (
+          <ConfirmDialog
+            title={`删除${pendingRemove.isDir ? "目录" : "文件"}「${pendingRemove.name}」？`}
+            description={
+              pendingRemove.isDir
+                ? "目录及其中的全部内容会被删除，此操作不可撤销。"
+                : "远端文件会被删除，此操作不可撤销。"
+            }
+            confirmLabel="删除"
+            tone="danger"
+            onCancel={() => setPendingRemove(null)}
+            onConfirm={() => {
+              const entry = pendingRemove;
+              setPendingRemove(null);
+              void removeEntry(entry);
+            }}
+          />
+        )}
     </DrawerShell>
   );
 }

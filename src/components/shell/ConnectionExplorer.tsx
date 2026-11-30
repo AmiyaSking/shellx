@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -42,6 +44,7 @@ interface Props {
   onImport: () => void;
   onEdit: (connection: Connection) => void;
   onDuplicate: (connection: Connection) => void;
+  onDelete: (connection: Connection) => void;
   onImportFile: () => void;
   onExport: () => void;
   onCollapse: () => void;
@@ -85,6 +88,7 @@ export default function ConnectionExplorer({
   onImport,
   onEdit,
   onDuplicate,
+  onDelete,
   onImportFile,
   onExport,
   onCollapse,
@@ -295,6 +299,14 @@ export default function ConnectionExplorer({
                           </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => onOpen(connection)}>
                             打开终端
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onSelect={() => onDelete(connection)}
+                            className="text-destructive focus:text-destructive"
+                          >
+                            <Trash2 />
+                            删除连接
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>

@@ -984,6 +984,15 @@ body.is-resizing-panes-column * {
   margin-left: auto;
 }
 
+.confirm-modal {
+  width: min(480px, 94vw);
+}
+
+.confirm-modal .modal-foot {
+  margin-top: 0;
+  padding: 14px 20px 18px;
+}
+
 /* ---------- close confirmation ---------- */
 
 .exit-modal {
