@@ -66,6 +66,27 @@ describe("settings", () => {
     expect(loadSettings().auditRetentionDays).toBe(0);
   });
 
+  it("ships default shortcuts and normalizes stored values", () => {
+    expect(loadSettings().shortcuts.palette).toBe("ctrl+shift+p");
+    window.localStorage.setItem(
+      "shellx.settings.v1",
+      JSON.stringify({ shortcuts: { palette: "alt+p", closePane: "p" } }),
+    );
+    const loaded = loadSettings();
+    expect(loaded.shortcuts.palette).toBe("alt+p");
+    expect(loaded.shortcuts.closePane).toBe("ctrl+shift+w");
+  });
+
+  it("unbinds an action whose combo collides with another binding", () => {
+    window.localStorage.setItem(
+      "shellx.settings.v1",
+      JSON.stringify({ shortcuts: { palette: "ctrl+shift+b" } }),
+    );
+    const loaded = loadSettings();
+    expect(loaded.shortcuts.palette).toBe("ctrl+shift+b");
+    expect(loaded.shortcuts.toggleExplorer).toBe("");
+  });
+
   it("migrates the legacy font-size key", () => {
     window.localStorage.setItem("shellx.fontSize", "18");
     const settings = loadSettings();

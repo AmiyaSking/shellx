@@ -1,4 +1,10 @@
 import { DEFAULT_THEME, isThemeId, type ThemeId } from "./theme";
+import {
+  DEFAULT_SHORTCUTS,
+  isShortcutCombo,
+  SHORTCUT_ACTIONS,
+  type ShortcutAction,
+} from "./hotkeys";
 
 export interface AppSettings {
   /** Built-in appearance preset driving CSS tokens and the terminal palette. */
@@ -20,6 +26,8 @@ export interface AppSettings {
   sessionLogging: boolean;
   /** Delete daily audit files older than this many days; 0 keeps everything. */
   auditRetentionDays: number;
+  /** Canonical global shortcut combos (`ctrl+shift+p`); `""` means unbound. */
+  shortcuts: Record<ShortcutAction, string>;
 }
 
 const KEY = "shellx.settings.v1";
@@ -47,6 +55,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   restoreWorkspace: false,
   sessionLogging: false,
   auditRetentionDays: 0,
+  shortcuts: { ...DEFAULT_SHORTCUTS },
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -104,7 +113,36 @@ function normalize(input: Partial<AppSettings> | null | undefined): AppSettings 
         3650,
       ),
     ),
+    shortcuts: normalizeShortcuts(input?.shortcuts),
   };
+}
+
+/** Keeps only valid, unique combos; a collision leaves the later action unbound. */
+function normalizeShortcuts(
+  input: unknown,
+): Record<ShortcutAction, string> {
+  const source =
+    typeof input === "object" && input !== null
+      ? (input as Record<string, unknown>)
+      : {};
+  const result = {} as Record<ShortcutAction, string>;
+  const used = new Set<string>();
+  for (const action of SHORTCUT_ACTIONS) {
+    const raw = source[action];
+    const candidate =
+      raw === ""
+        ? ""
+        : typeof raw === "string" && isShortcutCombo(raw)
+          ? raw
+          : DEFAULT_SHORTCUTS[action];
+    if (candidate === "" || !used.has(candidate)) {
+      result[action] = candidate;
+      if (candidate) used.add(candidate);
+    } else {
+      result[action] = "";
+    }
+  }
+  return result;
 }
 
 export function loadSettings(): AppSettings {

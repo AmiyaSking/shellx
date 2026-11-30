@@ -11,6 +11,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Plus, SquareTerminal } from "lucide-react";
 import { api, isTauri, type CloseAction } from "./lib/api";
+import { comboFromEvent, SHORTCUT_ACTIONS } from "./lib/hotkeys";
 import {
   loadSettings,
   saveSettings,
@@ -800,9 +801,7 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const mod = event.ctrlKey || event.metaKey;
       if (
-        !mod ||
         connectionEditor ||
         closePrompt !== null ||
         auditOpen ||
@@ -825,44 +824,41 @@ export default function App() {
         !target.classList.contains("xterm-helper-textarea");
       if (typing) return;
 
+      const combo = comboFromEvent(event);
+      if (combo) {
+        const action = SHORTCUT_ACTIONS.find(
+          (candidate) => settings.shortcuts[candidate] === combo,
+        );
+        if (action) {
+          event.preventDefault();
+          event.stopPropagation();
+          switch (action) {
+            case "palette":
+              setPaletteOpen(true);
+              break;
+            case "toggleExplorer":
+              toggleExplorer();
+              break;
+            case "duplicateTab":
+              duplicateActiveTab();
+              break;
+            case "closePane":
+              closeActivePane();
+              break;
+            case "splitRow":
+              splitActivePane("row");
+              break;
+            case "splitColumn":
+              splitActivePane("column");
+              break;
+          }
+          return;
+        }
+      }
+
+      const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
-      if (event.shiftKey && key === "p") {
-        event.preventDefault();
-        event.stopPropagation();
-        setPaletteOpen(true);
-        return;
-      }
-      if (event.shiftKey && key === "b") {
-        event.preventDefault();
-        event.stopPropagation();
-        toggleExplorer();
-        return;
-      }
-      if (event.shiftKey && key === "t") {
-        event.preventDefault();
-        event.stopPropagation();
-        duplicateActiveTab();
-        return;
-      }
-      if (event.shiftKey && key === "w") {
-        event.preventDefault();
-        event.stopPropagation();
-        closeActivePane();
-        return;
-      }
-      if (event.shiftKey && key === "d") {
-        event.preventDefault();
-        event.stopPropagation();
-        splitActivePane("row");
-        return;
-      }
-      if (event.shiftKey && key === "e") {
-        event.preventDefault();
-        event.stopPropagation();
-        splitActivePane("column");
-        return;
-      }
-      if (key === "tab" && tabs.length > 0) {
+      if (mod && key === "tab" && tabs.length > 0) {
         event.preventDefault();
         event.stopPropagation();
         const index = tabs.findIndex((tab) => tab.id === activeTabId);
@@ -871,7 +867,7 @@ export default function App() {
         if (next) selectTab(next.id);
         return;
       }
-      if (!event.shiftKey && /^[1-9]$/.test(key)) {
+      if (mod && !event.shiftKey && !event.altKey && /^[1-9]$/.test(key)) {
         const index = Number(key) - 1;
         const tab = tabs[index];
         if (tab) {
@@ -896,6 +892,7 @@ export default function App() {
     mcpPolicyOpen,
     paletteOpen,
     selectTab,
+    settings.shortcuts,
     settingsOpen,
     sftpOpen,
     splitActivePane,
