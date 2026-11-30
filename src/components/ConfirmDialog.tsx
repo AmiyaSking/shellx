@@ -52,10 +52,11 @@ export default function ConfirmDialog({
         </div>
         <div className="modal-foot">
           <div className="modal-foot-right">
-            <Button variant="outline" autoFocus onClick={onCancel}>
+            <Button type="button" variant="outline" autoFocus onClick={onCancel}>
               {cancelLabel}
             </Button>
             <Button
+              type="button"
               variant={tone === "danger" ? "destructive" : "default"}
               onClick={onConfirm}
             >

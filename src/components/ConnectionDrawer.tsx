@@ -15,6 +15,7 @@ import {
   type McpAccessMode,
 } from "../lib/types";
 import { Button } from "./ui/button";
+import ConfirmDialog from "./ConfirmDialog";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -91,6 +92,9 @@ export default function ConnectionDrawer({
   const [initial] = useState<FormState>(() => initialForm(connection));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
+  const [confirmState, setConfirmState] = useState<"discard" | "mcp-pty" | null>(
+    null,
+  );
 
   const dirty = useMemo(
     () => JSON.stringify(form) !== JSON.stringify(initial),
@@ -98,10 +102,13 @@ export default function ConnectionDrawer({
   );
 
   const requestClose = useCallback(() => {
-    if (saving) return;
-    if (dirty && !window.confirm("放弃未保存的修改？")) return;
+    if (saving || confirmState) return;
+    if (dirty) {
+      setConfirmState("discard");
+      return;
+    }
     onClose();
-  }, [dirty, onClose, saving]);
+  }, [confirmState, dirty, onClose, saving]);
 
   const groups = useMemo(
     () => [...new Set(connections.map((item) => item.group).filter(Boolean))],
@@ -128,10 +135,7 @@ export default function ConnectionDrawer({
       set("mcpPtyEnabled", false);
       return;
     }
-    const confirmed = window.confirm(
-      "危险：开启后 MCP Agent 可以获得完整的交互式 shell，绕过命令级策略、风险分级与审批。\n\n仅在完全信任接入的 Agent 时开启。确定开启吗？",
-    );
-    if (confirmed) set("mcpPtyEnabled", true);
+    setConfirmState("mcp-pty");
   };
 
   const validate = (): FieldErrors => {
@@ -548,6 +552,35 @@ export default function ConnectionDrawer({
           </div>
         </details>
       </form>
+
+      {confirmState === "discard" && (
+        <ConfirmDialog
+          title="放弃未保存的修改？"
+          description="当前连接表单里有未保存的改动，关闭后这些修改会丢失。"
+          confirmLabel="放弃修改"
+          cancelLabel="继续编辑"
+          tone="danger"
+          onCancel={() => setConfirmState(null)}
+          onConfirm={() => {
+            setConfirmState(null);
+            onClose();
+          }}
+        />
+      )}
+
+      {confirmState === "mcp-pty" && (
+        <ConfirmDialog
+          title="开启 MCP 交互式终端？"
+          description="开启后 MCP Agent 可获得完整的交互式 shell，绕过命令级策略、风险分级与审批。仅在完全信任接入的 Agent 时开启。"
+          confirmLabel="仍然开启"
+          tone="danger"
+          onCancel={() => setConfirmState(null)}
+          onConfirm={() => {
+            setConfirmState(null);
+            set("mcpPtyEnabled", true);
+          }}
+        />
+      )}
     </DrawerShell>
   );
 }
