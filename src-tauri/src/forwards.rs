@@ -38,6 +38,9 @@ pub struct ForwardRule {
     pub target_host: String,
     pub target_port: u16,
     pub remark: String,
+    /// Start this forward automatically when the app launches.
+    #[serde(default)]
+    pub auto_start: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -55,6 +58,8 @@ pub struct ForwardRuleInput {
     pub target_port: u16,
     #[serde(default)]
     pub remark: String,
+    #[serde(default)]
+    pub auto_start: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -136,6 +141,7 @@ impl ForwardStore {
                 0
             },
             remark: input.remark.trim().to_string(),
+            auto_start: input.auto_start,
         };
 
         match existing {
@@ -608,6 +614,7 @@ mod tests {
                 target_host: String::new(),
                 target_port: 80,
                 remark: String::new(),
+                auto_start: false,
             })
             .unwrap_err();
         assert!(error.contains("目标主机"));
@@ -633,6 +640,7 @@ mod tests {
                 target_host: "ignored".into(),
                 target_port: 80,
                 remark: String::new(),
+                auto_start: false,
             })
             .expect("rule");
         assert!(rule.target_host.is_empty());

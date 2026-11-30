@@ -157,6 +157,14 @@ pub struct ConnectionInput {
     pub passphrase: Option<String>,
 }
 
+/// Result of importing connections from a JSON file.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportSummary {
+    pub imported: usize,
+    pub skipped: usize,
+}
+
 /// A host key the user explicitly confirmed in the fingerprint dialog.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

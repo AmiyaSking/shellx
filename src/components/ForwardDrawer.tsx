@@ -24,6 +24,7 @@ interface FormState {
   targetHost: string;
   targetPort: string;
   remark: string;
+  autoStart: boolean;
 }
 
 function defaultForm(connectionId: string): FormState {
@@ -35,6 +36,7 @@ function defaultForm(connectionId: string): FormState {
     targetHost: "127.0.0.1",
     targetPort: "80",
     remark: "",
+    autoStart: false,
   };
 }
 
@@ -117,6 +119,7 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
       targetHost: rule.targetHost,
       targetPort: String(rule.targetPort || 80),
       remark: rule.remark,
+      autoStart: rule.autoStart,
     });
     setFormError(null);
     setFormOpen(true);
@@ -157,6 +160,7 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
       targetHost: form.kind !== "dynamic" ? form.targetHost.trim() : "",
       targetPort: form.kind !== "dynamic" ? targetPort : 0,
       remark: form.remark.trim(),
+      autoStart: form.autoStart,
     };
 
     setSaving(true);
@@ -348,6 +352,14 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
                 />
               </label>
             </div>
+            <div className="mt-2.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={form.autoStart}
+                onChange={(event) => set("autoStart", event.target.checked)}
+              />
+              <span>启动时自动开启（应用启动后自动建立该转发，需要有效凭据）</span>
+            </div>
             <p className="muted small">
               {form.kind === "local"
                 ? "访问本机监听端口时，流量会经 SSH 转发到目标主机。"
@@ -411,6 +423,9 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
                         ? "-R 远程"
                         : "-D SOCKS5"}
                   </span>
+                  {rule.autoStart && (
+                    <span className="mini-badge">自动</span>
+                  )}
                   <strong>{rule.remark || address}</strong>
                   <span className="muted small">{target}</span>
                 </div>

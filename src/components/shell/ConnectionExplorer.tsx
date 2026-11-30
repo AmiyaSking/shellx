@@ -1,5 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import {
+  Copy,
+  Download,
   MoreHorizontal,
   PanelLeftClose,
   Pencil,
@@ -39,6 +41,9 @@ interface Props {
   onNew: () => void;
   onImport: () => void;
   onEdit: (connection: Connection) => void;
+  onDuplicate: (connection: Connection) => void;
+  onImportFile: () => void;
+  onExport: () => void;
   onCollapse: () => void;
 }
 
@@ -79,6 +84,9 @@ export default function ConnectionExplorer({
   onNew,
   onImport,
   onEdit,
+  onDuplicate,
+  onImportFile,
+  onExport,
   onCollapse,
 }: Props) {
   const [query, setQuery] = useState("");
@@ -136,6 +144,29 @@ export default function ConnectionExplorer({
             <IconAction label="新建连接" onClick={onNew}>
               <Plus className="size-3.5" />
             </IconAction>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="连接导入导出"
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <MoreHorizontal className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem onSelect={onImportFile}>
+                  <Upload />
+                  导入连接文件
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={onExport}>
+                  <Download />
+                  导出全部连接
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
@@ -257,6 +288,10 @@ export default function ConnectionExplorer({
                           <DropdownMenuItem onSelect={() => onEdit(connection)}>
                             <Pencil />
                             编辑连接
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => onDuplicate(connection)}>
+                            <Copy />
+                            复制连接
                           </DropdownMenuItem>
                           <DropdownMenuItem onSelect={() => onOpen(connection)}>
                             打开终端

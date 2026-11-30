@@ -99,6 +99,8 @@ pub fn run() {
             commands::list_connections,
             commands::save_connection,
             commands::delete_connection,
+            commands::export_connections,
+            commands::import_connections,
             commands::preview_command,
             commands::run_command,
             commands::resolve_approval,
@@ -143,6 +145,7 @@ pub fn run() {
             commands::confirm_close,
             commands::set_close_behavior,
             commands::set_start_minimized,
+            commands::get_start_minimized,
         ])
         .build(tauri::generate_context!())
         .expect("error while building ShellX");

@@ -1546,6 +1546,7 @@ mod tests {
                 target_host: "127.0.0.1".into(),
                 target_port: 9,
                 remark: "mcp forward".into(),
+                auto_start: false,
             })
             .expect("save forward rule");
 
@@ -1615,6 +1616,7 @@ mod tests {
                 target_host: "127.0.0.1".into(),
                 target_port: 9,
                 remark: "non-loopback".into(),
+                auto_start: false,
             })
             .expect("save unsafe rule");
         let denied = handle_line(

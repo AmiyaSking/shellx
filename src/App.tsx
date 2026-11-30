@@ -8,6 +8,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Plus, SquareTerminal } from "lucide-react";
 import { api, isTauri, type CloseAction } from "./lib/api";
 import {
@@ -118,10 +119,12 @@ export default function App() {
     { mode: "create" } | { mode: "edit"; connection: Connection } | null
   >(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   /** Live session count while the window close confirmation is open. */
   const [closePrompt, setClosePrompt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [startMinimizedReady, setStartMinimizedReady] = useState(!isTauri());
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const [explorerOpen, setExplorerOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -137,16 +140,65 @@ export default function App() {
     void api.setCloseBehavior(settings.closeBehavior).catch(() => undefined);
   }, [settings.closeBehavior]);
 
-  // Startup visibility is decided in Rust before the webview loads, so the
-  // renderer only mirrors the persisted setting into ui_state.json.
+  // Rust owns startup visibility; hydrate a cleared webview cache before the
+  // sync effect below can overwrite ui_state.json with the stale default.
   useEffect(() => {
+    if (!isTauri()) return;
+    let cancelled = false;
+    void api
+      .getStartMinimized()
+      .then((value) => {
+        if (cancelled || !value) return;
+        setSettings((current) =>
+          current.startMinimized ? current : { ...current, startMinimized: true },
+        );
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setStartMinimizedReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!startMinimizedReady) return;
     void api.setStartMinimized(settings.startMinimized).catch(() => undefined);
-  }, [settings.startMinimized]);
+  }, [settings.startMinimized, startMinimizedReady]);
 
   // Applies the audit retention window on launch and whenever it changes.
   useEffect(() => {
     void api.pruneAudit(settings.auditRetentionDays).catch(() => undefined);
   }, [settings.auditRetentionDays]);
+
+  // Starts forwarding rules the user marked for auto-start; per-rule failures
+  // stay visible in the forwarding drawer.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [rules, statuses] = await Promise.all([
+          api.listForwardRules(),
+          api.listForwardStatuses(),
+        ]);
+        const running = new Set(
+          statuses.filter((status) => status.running).map((status) => status.ruleId),
+        );
+        for (const rule of rules) {
+          if (cancelled) return;
+          if (!rule.autoStart || running.has(rule.id)) continue;
+          await api.startForward(rule.id).catch(() => undefined);
+        }
+      } catch {
+        // Auto-start is best effort.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const connectionById = useMemo(
     () => new Map(connections.map((connection) => [connection.id, connection])),
@@ -551,6 +603,76 @@ export default function App() {
     [openConnection, refreshConnections, refreshMcpInfo],
   );
 
+  const handleDuplicateConnection = useCallback(
+    async (connection: Connection) => {
+      try {
+        const copy = await api.saveConnection({
+          alias: `${connection.alias} 副本`,
+          host: connection.host,
+          port: connection.port,
+          username: connection.username,
+          group: connection.group,
+          tags: connection.tags,
+          environment: connection.environment,
+          auth: { ...connection.auth, secretRef: null },
+          mcpAccess: connection.mcpAccess,
+          mcpPtyEnabled: connection.mcpPtyEnabled,
+          jumpHost: connection.jumpHost,
+          remark: connection.remark,
+          term: connection.term,
+          encoding: connection.encoding,
+          startupCommand: connection.startupCommand,
+          legacyAlgorithms: connection.legacyAlgorithms,
+          forwardAgent: connection.forwardAgent,
+        });
+        await refreshConnections();
+        setNotice(`已复制连接「${copy.alias}」，请在编辑连接中重新填写凭据`);
+        setError(null);
+      } catch (err) {
+        setError(String(err));
+      }
+    },
+    [refreshConnections],
+  );
+
+  const handleExportConnections = useCallback(async () => {
+    if (!isTauri()) return;
+    try {
+      const path = await saveDialog({
+        defaultPath: "shellx-connections.json",
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      });
+      if (!path) return;
+      const count = await api.exportConnections(path);
+      setNotice(`已导出 ${count} 条连接（不含密码与密钥口令）到 ${path}`);
+      setError(null);
+    } catch (err) {
+      setError(String(err));
+    }
+  }, []);
+
+  const handleImportConnections = useCallback(async () => {
+    if (!isTauri()) return;
+    try {
+      const selected = await openDialog({
+        multiple: false,
+        directory: false,
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      });
+      if (!selected || Array.isArray(selected)) return;
+      const summary = await api.importConnections(selected);
+      await refreshConnections();
+      setNotice(
+        `已导入 ${summary.imported} 条连接` +
+          (summary.skipped ? `，跳过 ${summary.skipped} 条无效记录` : "") +
+          "；密码与密钥口令需要在编辑连接中重新填写",
+      );
+      setError(null);
+    } catch (err) {
+      setError(String(err));
+    }
+  }, [refreshConnections]);
+
   const handleDelete = useCallback(
     async (connection: Connection) => {
       if (!window.confirm(`确认删除连接「${connection.alias}」？该操作不会影响远程服务器。`)) {
@@ -814,6 +936,9 @@ export default function App() {
             setConnectionEditor(null);
           }}
           onEdit={(connection) => setConnectionEditor({ mode: "edit", connection })}
+          onDuplicate={handleDuplicateConnection}
+          onImportFile={() => void handleImportConnections()}
+          onExport={() => void handleExportConnections()}
           onCollapse={() => setExplorerOpen(false)}
         />
 
@@ -825,6 +950,19 @@ export default function App() {
                 type="button"
                 onClick={() => setError(null)}
                 className="shrink-0 rounded px-2 py-0.5 text-[10.5px] text-destructive/80 transition-colors hover:bg-accent"
+              >
+                关闭
+              </button>
+            </div>
+          )}
+
+          {notice && (
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-success/25 bg-success/10 px-3 py-1.5 text-xs text-success">
+              <span className="truncate">{notice}</span>
+              <button
+                type="button"
+                onClick={() => setNotice(null)}
+                className="shrink-0 rounded px-2 py-0.5 text-[10.5px] text-success/80 transition-colors hover:bg-accent"
               >
                 关闭
               </button>

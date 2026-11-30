@@ -59,6 +59,12 @@ export interface ConnectionInput {
   passphrase?: string | null;
 }
 
+/** Result of importing connections from a JSON file. */
+export interface ImportSummary {
+  imported: number;
+  skipped: number;
+}
+
 export type AuditSource = "user" | "agent" | "system";
 
 export type RiskLevel = "low" | "medium" | "high" | "critical";
@@ -276,6 +282,8 @@ export interface ForwardRule {
   targetHost: string;
   targetPort: number;
   remark: string;
+  /** Start automatically when the app launches. */
+  autoStart: boolean;
 }
 
 export interface ForwardRuleInput {
@@ -287,6 +295,7 @@ export interface ForwardRuleInput {
   targetHost: string;
   targetPort: number;
   remark: string;
+  autoStart: boolean;
 }
 
 export interface ForwardStatus {

@@ -65,6 +65,24 @@ pub fn delete_connection(state: State<'_, AppState>, id: String) -> Result<(), S
 }
 
 #[tauri::command]
+pub fn export_connections(state: State<'_, AppState>, path: String) -> Result<usize, String> {
+    state.export_connections(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+pub fn import_connections(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<crate::models::ImportSummary, String> {
+    state.import_connections(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+pub fn get_start_minimized(ui_state: State<'_, UiStateStore>) -> bool {
+    ui_state.start_minimized()
+}
+
+#[tauri::command]
 pub fn preview_command(
     state: State<'_, AppState>,
     connection_id: String,

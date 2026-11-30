@@ -234,6 +234,17 @@ impl AppState {
         Ok(connection)
     }
 
+    pub fn export_connections(&self, path: &std::path::Path) -> Result<usize, String> {
+        lock(&self.connections)?.export(path)
+    }
+
+    pub fn import_connections(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<crate::models::ImportSummary, String> {
+        lock(&self.connections)?.import(path)
+    }
+
     pub fn delete_connection(&self, id: &str) -> Result<(), String> {
         lock(&self.connections)?.remove(id)?;
         self.vault.remove(&vault_key(id));

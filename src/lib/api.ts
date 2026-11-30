@@ -12,6 +12,7 @@ import type {
   ForwardRuleInput,
   ForwardStatus,
   HostKeyTrust,
+  ImportSummary,
   McpAccessLevel,
   McpAccessSource,
   McpConfirmLevel,
@@ -48,6 +49,16 @@ export const api = {
     isTauri()
       ? invoke<void>("delete_connection", { id })
       : mock.deleteConnection(id),
+
+  exportConnections: (path: string): Promise<number> =>
+    isTauri()
+      ? invoke<number>("export_connections", { path })
+      : mock.exportConnections(path),
+
+  importConnections: (path: string): Promise<ImportSummary> =>
+    isTauri()
+      ? invoke<ImportSummary>("import_connections", { path })
+      : mock.importConnections(path),
 
   runCommand: (request: CommandRequest): Promise<CommandOutcome> =>
     isTauri()
@@ -181,6 +192,9 @@ export const api = {
     isTauri()
       ? invoke<void>("set_start_minimized", { enabled })
       : Promise.resolve(),
+
+  getStartMinimized: (): Promise<boolean> =>
+    isTauri() ? invoke<boolean>("get_start_minimized") : Promise.resolve(false),
 
   previewSshConfig: (): Promise<SshConfigPreview> =>
     isTauri()
@@ -384,6 +398,7 @@ const mockState = {
       targetHost: "127.0.0.1",
       targetPort: 80,
       remark: "本地 Web 调试",
+      autoStart: false,
     },
     {
       id: "fwd_demo_socks",
@@ -394,6 +409,7 @@ const mockState = {
       targetHost: "",
       targetPort: 0,
       remark: "SOCKS5 代理",
+      autoStart: false,
     },
   ] as ForwardRule[],
   forwardStatuses: new Map<string, ForwardStatus>(),
@@ -926,6 +942,14 @@ const mock = {
     }
   },
 
+  async exportConnections(_path: string) {
+    return mockState.connections.length;
+  },
+
+  async importConnections(_path: string): Promise<ImportSummary> {
+    return { imported: 0, skipped: 0 };
+  },
+
   async mcpLaunchInfo(): Promise<McpLaunchInfo> {
     return {
       command: "C:\\path\\to\\shellx.exe",
@@ -1073,6 +1097,7 @@ const mock = {
       targetHost: input.kind !== "dynamic" ? input.targetHost : "",
       targetPort: input.kind !== "dynamic" ? input.targetPort : 0,
       remark: input.remark,
+      autoStart: input.autoStart,
     };
     mockState.forwardRules = existing
       ? mockState.forwardRules.map((item) =>
