@@ -13,6 +13,7 @@ import type {
   SftpProgressEvent,
 } from "../lib/types";
 import { Button } from "./ui/button";
+import ConfirmDialog from "./ConfirmDialog";
 import DrawerShell from "./shell/DrawerShell";
 import HostKeyDialog from "./HostKeyDialog";
 
@@ -80,6 +81,7 @@ export default function SftpDrawer({
   const [busyPath, setBusyPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<SftpEntry | null>(null);
   const [progress, setProgress] = useState<SftpProgressEvent | null>(null);
   const [pendingHostKey, setPendingHostKey] = useState<HostKeyPrompt | null>(null);
   const [hostKeyIssue, setHostKeyIssue] = useState<HostKeyPrompt | null>(null);
@@ -324,6 +326,37 @@ export default function SftpDrawer({
     }
   };
 
+  const uploadDirectory = async () => {
+    const session = sessionRef.current;
+    if (!session || !listing) return;
+    if (!isTauri()) {
+      setError("浏览器 Mock 模式不支持系统文件对话框，请使用桌面版");
+      return;
+    }
+    try {
+      const picked = await openDialog({
+        multiple: false,
+        directory: true,
+        title: "选择要上传的文件夹",
+      });
+      const localPath = Array.isArray(picked) ? picked[0] : picked;
+      if (!localPath || sessionRef.current !== session) return;
+      const name = localPath.split(/[\\/]/).filter(Boolean).pop() || "folder";
+      setBusyPath("__upload_dir__");
+      setError(null);
+      setProgress(null);
+      const summary = await api.sftpUploadDir(session, localPath, listing.path);
+      await navigate(listing.path);
+      setNotice(
+        `已上传目录 ${name}：${summary.files} 个文件，${humanSize(summary.bytes)}`,
+      );
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusyPath(null);
+    }
+  };
+
   const makeDirectory = async () => {
     if (!sessionRef.current || !listing) return;
     const name = window.prompt("新文件夹名称");
@@ -372,12 +405,6 @@ export default function SftpDrawer({
 
   const removeEntry = async (entry: SftpEntry) => {
     if (!sessionRef.current || !listing) return;
-    const question = entry.isDir
-      ? `删除目录「${entry.name}」及其中的全部内容？此操作不可撤销。`
-      : `删除文件「${entry.name}」？`;
-    if (!window.confirm(question)) {
-      return;
-    }
     setBusyPath(entry.path);
     setError(null);
     try {
@@ -545,6 +572,14 @@ export default function SftpDrawer({
               >
                 {busyPath === "__upload__" ? "上传中…" : "上传"}
               </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busyPath !== null}
+                onClick={() => void uploadDirectory()}
+              >
+                {busyPath === "__upload_dir__" ? "上传中…" : "上传目录"}
+              </Button>
             </div>
 
             {progress && (
@@ -650,7 +685,7 @@ export default function SftpDrawer({
                         size="icon-sm"
                         title="删除"
                         disabled={busyPath !== null}
-                        onClick={() => void removeEntry(entry)}
+                        onClick={() => setPendingRemove(entry)}
                       >
                         ×
                       </Button>
@@ -681,6 +716,25 @@ export default function SftpDrawer({
             />,
             document.body,
           )}
+
+        {pendingRemove && (
+          <ConfirmDialog
+            title={`删除${pendingRemove.isDir ? "目录" : "文件"}「${pendingRemove.name}」？`}
+            description={
+              pendingRemove.isDir
+                ? "目录及其中的全部内容会被删除，此操作不可撤销。"
+                : "远端文件会被删除，此操作不可撤销。"
+            }
+            confirmLabel="删除"
+            tone="danger"
+            onCancel={() => setPendingRemove(null)}
+            onConfirm={() => {
+              const entry = pendingRemove;
+              setPendingRemove(null);
+              void removeEntry(entry);
+            }}
+          />
+        )}
     </DrawerShell>
   );
 }

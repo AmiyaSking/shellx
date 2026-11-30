@@ -1,6 +1,16 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import {
+  comboFromEvent,
+  DEFAULT_SHORTCUTS,
+  formatCombo,
+  isShortcutCombo,
+  RESERVED_SHORTCUTS,
+  SHORTCUT_ACTIONS,
+  SHORTCUT_LABELS,
+  type ShortcutAction,
+} from "../lib/hotkeys";
+import {
   DEFAULT_SETTINGS,
   loadSettings,
   saveSettings,
@@ -35,6 +45,8 @@ export default function SettingsDrawer({ open, onClose }: Props) {
   const [accessClientHandlerNotice, setAccessClientHandlerNotice] = useState<
     string | null
   >(null);
+  const [recordingShortcut, setRecordingShortcut] = useState<ShortcutAction | null>(null);
+  const [shortcutError, setShortcutError] = useState<string | null>(null);
 
   useEffect(() => {
     const onSettings = (event: Event) => {
@@ -76,6 +88,56 @@ export default function SettingsDrawer({ open, onClose }: Props) {
       cancelled = true;
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!recordingShortcut) return;
+    const onKey = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") {
+        setRecordingShortcut(null);
+        setShortcutError(null);
+        return;
+      }
+      const combo = comboFromEvent(event);
+      if (!combo || !isShortcutCombo(combo)) {
+        setShortcutError("请按下包含 Ctrl / Alt / Cmd 的组合键（不能只用 Shift）");
+        return;
+      }
+      if (RESERVED_SHORTCUTS[combo]) {
+        setShortcutError(`「${formatCombo(combo)}」被终端保留，请换一个组合`);
+        return;
+      }
+      const conflict = SHORTCUT_ACTIONS.find(
+        (action) =>
+          action !== recordingShortcut && settings.shortcuts[action] === combo,
+      );
+      if (conflict) {
+        setShortcutError(
+          `「${formatCombo(combo)}」已用于「${SHORTCUT_LABELS[conflict]}」`,
+        );
+        return;
+      }
+      const next = {
+        ...settings,
+        shortcuts: { ...settings.shortcuts, [recordingShortcut]: combo },
+      };
+      setSettings(next);
+      saveSettings(next);
+      setRecordingShortcut(null);
+      setShortcutError(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [recordingShortcut, settings]);
+
+  const resetShortcuts = () => {
+    const next = { ...settings, shortcuts: { ...DEFAULT_SHORTCUTS } };
+    setSettings(next);
+    saveSettings(next);
+    setRecordingShortcut(null);
+    setShortcutError(null);
+  };
 
   const saveRedaction = async () => {
     const patterns = redactionText
@@ -373,6 +435,56 @@ export default function SettingsDrawer({ open, onClose }: Props) {
           </section>
 
           <section className="settings-section">
+            <h3>快捷键</h3>
+            <p className="muted small">
+              点击「修改」后按下组合键，需包含 Ctrl / Alt / Cmd；终端内的搜索与字号快捷键保持固定。
+            </p>
+            {SHORTCUT_ACTIONS.map((action) => {
+              const combo = settings.shortcuts[action];
+              const recording = recordingShortcut === action;
+              return (
+                <div className="settings-row" key={action}>
+                  <span className="settings-copy">
+                    <strong>{SHORTCUT_LABELS[action]}</strong>
+                    <span className="muted small">
+                      {combo === DEFAULT_SHORTCUTS[action]
+                        ? "默认"
+                        : combo
+                          ? "自定义"
+                          : "未绑定"}
+                    </span>
+                  </span>
+                  <kbd
+                    className={`rounded border border-border px-1.5 py-0.5 font-mono text-[10px] ${
+                      recording
+                        ? "bg-primary/10 text-primary"
+                        : "bg-accent text-muted-foreground"
+                    }`}
+                  >
+                    {recording ? "按下组合键…" : formatCombo(combo)}
+                  </kbd>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => {
+                      setShortcutError(null);
+                      setRecordingShortcut(recording ? null : action);
+                    }}
+                  >
+                    {recording ? "取消" : "修改"}
+                  </Button>
+                </div>
+              );
+            })}
+            {shortcutError && <div className="form-error">{shortcutError}</div>}
+            <div className="flex justify-end">
+              <Button size="sm" variant="ghost" onClick={resetShortcuts}>
+                恢复默认
+              </Button>
+            </div>
+          </section>
+
+          <section className="settings-section">
             <h3>会话与日志</h3>
 
             <label className="settings-row settings-check">
@@ -429,7 +541,7 @@ export default function SettingsDrawer({ open, onClose }: Props) {
           </section>
 
           <p className="settings-note">
-            设置立即生效并应用到所有终端标签。会话日志可能包含敏感输出，请谨慎开启。主题会应用到界面与终端；图标与快捷键自定义将在后续版本加入。
+            设置立即生效并应用到所有终端标签。会话日志可能包含敏感输出，请谨慎开启。主题会应用到界面与终端；图标自定义将在后续版本加入。
           </p>
 
           <div className="settings-foot">

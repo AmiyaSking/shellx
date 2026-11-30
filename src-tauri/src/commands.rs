@@ -11,7 +11,7 @@ use crate::forwards::{
     ForwardKind, ForwardManager, ForwardRule, ForwardRuleInput, ForwardStatus,
 };
 use crate::pty::{PtyManager, PtyOpenError, PtyOpened, SessionMeta};
-use crate::sftp::{SftpListing, SftpManager, SftpOpened};
+use crate::sftp::{SftpListing, SftpManager, SftpOpened, SftpUploadSummary};
 use crate::ssh;
 use crate::ssh_config::{self, SshConfigPreview};
 use crate::state::AppState;
@@ -611,6 +611,32 @@ pub async fn sftp_upload(
                 "SFTP 上传完成：{local_path} → {remote_path}（{bytes} 字节）"
             ),
             Err(error) => format!("SFTP 上传失败：{remote_path}：{error}"),
+        };
+        state.record_pty_event(Some(&connection_id), detail);
+    }
+    result
+}
+
+#[tauri::command]
+pub async fn sftp_upload_dir(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    sftp: State<'_, SftpManager>,
+    session_id: String,
+    local_path: String,
+    remote_path: String,
+) -> Result<SftpUploadSummary, String> {
+    let connection_id = sftp.connection_id(&session_id);
+    let result = sftp
+        .upload_dir(app, &session_id, local_path.clone(), remote_path.clone())
+        .await;
+    if let Some(connection_id) = connection_id {
+        let detail = match &result {
+            Ok(summary) => format!(
+                "SFTP 目录上传完成：{local_path} → {remote_path}（{} 个文件，{} 字节）",
+                summary.files, summary.bytes
+            ),
+            Err(error) => format!("SFTP 目录上传失败：{remote_path}：{error}"),
         };
         state.record_pty_event(Some(&connection_id), detail);
     }

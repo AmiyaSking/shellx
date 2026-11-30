@@ -11,6 +11,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Plus, SquareTerminal } from "lucide-react";
 import { api, isTauri, type CloseAction } from "./lib/api";
+import { comboFromEvent, SHORTCUT_ACTIONS } from "./lib/hotkeys";
 import {
   loadSettings,
   saveSettings,
@@ -31,6 +32,7 @@ import AccessClientImportDrawer from "./components/AccessClientImportDrawer";
 import AuditDrawer from "./components/AuditDrawer";
 import AuthPromptDialog from "./components/AuthPromptDialog";
 import CloseConfirmDialog from "./components/CloseConfirmDialog";
+import ConfirmDialog from "./components/ConfirmDialog";
 import ConnectionDrawer from "./components/ConnectionDrawer";
 import ForwardDrawer from "./components/ForwardDrawer";
 import McpClientConfigDrawer from "./components/McpClientConfigDrawer";
@@ -129,6 +131,8 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   /** Live session count while the window close confirmation is open. */
   const [closePrompt, setClosePrompt] = useState<number | null>(null);
+  /** Connection awaiting a styled delete confirmation. */
+  const [pendingDelete, setPendingDelete] = useState<Connection | null>(null);
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [startMinimizedReady, setStartMinimizedReady] = useState(!isTauri());
@@ -682,9 +686,6 @@ export default function App() {
 
   const handleDelete = useCallback(
     async (connection: Connection) => {
-      if (!window.confirm(`确认删除连接「${connection.alias}」？该操作不会影响远程服务器。`)) {
-        return;
-      }
       try {
         await api.deleteConnection(connection.id);
         const next = tabs.flatMap((tab) => {
@@ -892,12 +893,11 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const mod = event.ctrlKey || event.metaKey;
       if (
-        !mod ||
         connectionEditor ||
         closePrompt !== null ||
         accessClientOpen ||
+        pendingDelete !== null ||
         auditOpen ||
         settingsOpen ||
         forwardOpen ||
@@ -918,44 +918,41 @@ export default function App() {
         !target.classList.contains("xterm-helper-textarea");
       if (typing) return;
 
+      const combo = comboFromEvent(event);
+      if (combo) {
+        const action = SHORTCUT_ACTIONS.find(
+          (candidate) => settings.shortcuts[candidate] === combo,
+        );
+        if (action) {
+          event.preventDefault();
+          event.stopPropagation();
+          switch (action) {
+            case "palette":
+              setPaletteOpen(true);
+              break;
+            case "toggleExplorer":
+              toggleExplorer();
+              break;
+            case "duplicateTab":
+              duplicateActiveTab();
+              break;
+            case "closePane":
+              closeActivePane();
+              break;
+            case "splitRow":
+              splitActivePane("row");
+              break;
+            case "splitColumn":
+              splitActivePane("column");
+              break;
+          }
+          return;
+        }
+      }
+
+      const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
-      if (event.shiftKey && key === "p") {
-        event.preventDefault();
-        event.stopPropagation();
-        setPaletteOpen(true);
-        return;
-      }
-      if (event.shiftKey && key === "b") {
-        event.preventDefault();
-        event.stopPropagation();
-        toggleExplorer();
-        return;
-      }
-      if (event.shiftKey && key === "t") {
-        event.preventDefault();
-        event.stopPropagation();
-        duplicateActiveTab();
-        return;
-      }
-      if (event.shiftKey && key === "w") {
-        event.preventDefault();
-        event.stopPropagation();
-        closeActivePane();
-        return;
-      }
-      if (event.shiftKey && key === "d") {
-        event.preventDefault();
-        event.stopPropagation();
-        splitActivePane("row");
-        return;
-      }
-      if (event.shiftKey && key === "e") {
-        event.preventDefault();
-        event.stopPropagation();
-        splitActivePane("column");
-        return;
-      }
-      if (key === "tab" && tabs.length > 0) {
+      if (mod && key === "tab" && tabs.length > 0) {
         event.preventDefault();
         event.stopPropagation();
         const index = tabs.findIndex((tab) => tab.id === activeTabId);
@@ -964,7 +961,7 @@ export default function App() {
         if (next) selectTab(next.id);
         return;
       }
-      if (!event.shiftKey && /^[1-9]$/.test(key)) {
+      if (mod && !event.shiftKey && !event.altKey && /^[1-9]$/.test(key)) {
         const index = Number(key) - 1;
         const tab = tabs[index];
         if (tab) {
@@ -989,7 +986,9 @@ export default function App() {
     mcpConfigOpen,
     mcpPolicyOpen,
     paletteOpen,
+    pendingDelete,
     selectTab,
+    settings.shortcuts,
     settingsOpen,
     sftpOpen,
     splitActivePane,
@@ -1032,6 +1031,7 @@ export default function App() {
           onImportAccessClient={openAccessClientImport}
           onEdit={(connection) => setConnectionEditor({ mode: "edit", connection })}
           onDuplicate={handleDuplicateConnection}
+          onDelete={(connection) => setPendingDelete(connection)}
           onImportFile={() => void handleImportConnections()}
           onExport={() => void handleExportConnections()}
           onCollapse={() => setExplorerOpen(false)}
@@ -1258,10 +1258,25 @@ export default function App() {
             onSave={handleSaved}
             onDelete={
               connectionEditor.mode === "edit"
-                ? () => handleDelete(connectionEditor.connection)
+                ? () => setPendingDelete(connectionEditor.connection)
                 : undefined
             }
             onClose={() => setConnectionEditor(null)}
+          />
+        )}
+
+        {pendingDelete && (
+          <ConfirmDialog
+            title={`删除连接「${pendingDelete.alias}」？`}
+            description="连接配置与已保存的密码、密钥口令会被删除；远程服务器不受影响。"
+            confirmLabel="删除连接"
+            tone="danger"
+            onCancel={() => setPendingDelete(null)}
+            onConfirm={() => {
+              const target = pendingDelete;
+              setPendingDelete(null);
+              void handleDelete(target);
+            }}
           />
         )}
 
