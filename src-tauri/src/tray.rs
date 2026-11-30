@@ -128,7 +128,8 @@ pub fn build(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-fn show_main(app: &AppHandle) {
+/// Restores and focuses the main window (tray click, menu, second launch).
+pub fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
