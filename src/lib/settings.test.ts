@@ -44,6 +44,20 @@ describe("settings", () => {
     expect(loadSettings().closeBehavior).toBe("ask");
   });
 
+  it("persists start-minimized for the next launch", () => {
+    expect(loadSettings().startMinimized).toBe(false);
+    saveSettings({ ...DEFAULT_SETTINGS, startMinimized: true });
+    expect(loadSettings().startMinimized).toBe(true);
+  });
+
+  it("rejects non-boolean start-minimized values", () => {
+    window.localStorage.setItem(
+      "shellx.settings.v1",
+      JSON.stringify({ startMinimized: "yes" }),
+    );
+    expect(loadSettings().startMinimized).toBe(false);
+  });
+
   it("migrates the legacy font-size key", () => {
     window.localStorage.setItem("shellx.fontSize", "18");
     const settings = loadSettings();

@@ -9,6 +9,7 @@ mod mcp_access;
 mod mcp_pty;
 mod mcp_stdio;
 mod models;
+mod notify;
 mod policy;
 mod pty;
 mod redaction;
@@ -21,6 +22,7 @@ mod ssh;
 mod ssh_config;
 mod state;
 mod tray;
+mod ui_state;
 mod vault;
 
 use tauri::Manager;
@@ -37,17 +39,37 @@ pub fn run_mcp_stdio() -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // Must be the first plugin: a second launch hands its argv over and
         // exits, so two instances can never write the same data directory.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             tray::show_main(app);
         }))
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_dialog::init());
+
+    // Window state must be a *builder* plugin: Tauri creates the config window
+    // before `.setup` runs, so a setup-registered plugin never sees it (no
+    // restore, and the exit save writes an empty map). VISIBLE is deliberately
+    // excluded — the plugin would show the window on restore and defeat
+    // "start minimized", which Rust decides in `RunEvent::Ready`.
+    #[cfg(desktop)]
+    let builder = builder.plugin(
+        tauri_plugin_window_state::Builder::default()
+            .with_state_flags(
+                tauri_plugin_window_state::StateFlags::SIZE
+                    | tauri_plugin_window_state::StateFlags::POSITION
+                    | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+            )
+            .build(),
+    );
+
+    let app = builder
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
+            let ui_state = ui_state::UiStateStore::load(&data_dir);
             let state = AppState::load(data_dir)?;
             app.manage(state);
             app.manage(pty::PtyManager::new());
@@ -55,6 +77,7 @@ pub fn run() {
             app.manage(sftp::SftpManager::new());
             app.manage(auth_broker::AuthBroker::new());
             app.manage(tray::CloseGuard::default());
+            app.manage(ui_state);
             tray::build(app)?;
             Ok(())
         })
@@ -104,16 +127,26 @@ pub fn run() {
             commands::sftp_close,
             commands::confirm_close,
             commands::set_close_behavior,
+            commands::set_start_minimized,
         ])
         .build(tauri::generate_context!())
         .expect("error while building ShellX");
 
-    app.run(|app_handle, event| {
-        if matches!(event, tauri::RunEvent::Exit) {
+    app.run(|app_handle, event| match event {
+        // Config windows exist by the time Ready fires and the window-state
+        // plugin has already restored geometry, so showing here neither flashes
+        // the default frame nor overrides "start minimized".
+        tauri::RunEvent::Ready => {
+            if !app_handle.state::<ui_state::UiStateStore>().start_minimized() {
+                tray::show_main(app_handle);
+            }
+        }
+        tauri::RunEvent::Exit => {
             app_handle.state::<pty::PtyManager>().shutdown();
             app_handle.state::<forwards::ForwardManager>().shutdown();
             app_handle.state::<sftp::SftpManager>().shutdown();
             app_handle.state::<auth_broker::AuthBroker>().shutdown();
         }
+        _ => {}
     });
 }

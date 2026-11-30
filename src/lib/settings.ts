@@ -5,6 +5,8 @@ export interface AppSettings {
   theme: ThemeId;
   /** What closing the window does: ask each time, keep running in the tray, or quit. */
   closeBehavior: CloseBehavior;
+  /** Start hidden in the tray; Rust reads ui_state.json before the window shows. */
+  startMinimized: boolean;
   fontSize: number;
   scrollback: number;
   cursorBlink: boolean;
@@ -34,6 +36,7 @@ export function isCloseBehavior(value: unknown): value is CloseBehavior {
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: DEFAULT_THEME,
   closeBehavior: "ask",
+  startMinimized: false,
   fontSize: 13,
   scrollback: 5000,
   cursorBlink: true,
@@ -53,6 +56,10 @@ function normalize(input: Partial<AppSettings> | null | undefined): AppSettings 
     closeBehavior: isCloseBehavior(input?.closeBehavior)
       ? input.closeBehavior
       : DEFAULT_SETTINGS.closeBehavior,
+    startMinimized:
+      typeof input?.startMinimized === "boolean"
+        ? input.startMinimized
+        : DEFAULT_SETTINGS.startMinimized,
     fontSize: clamp(
       Number.isFinite(input?.fontSize) ? Number(input?.fontSize) : DEFAULT_SETTINGS.fontSize,
       10,

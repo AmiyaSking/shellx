@@ -191,6 +191,18 @@ impl Default for RiskLevel {
     }
 }
 
+impl RiskLevel {
+    /// Chinese label matching the frontend risk labels, used in notifications.
+    pub fn label_zh(&self) -> &'static str {
+        match self {
+            Self::Low => "低风险",
+            Self::Medium => "中风险",
+            Self::High => "高风险",
+            Self::Critical => "极高危",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PolicyAction {

@@ -6,6 +6,7 @@ use crate::models::{
     AuditEntry, AuditSource, CommandOutcome, CommandRequest, Connection, ConnectionInput,
     HostKeyTrust, McpServerInfo, PolicyDecision, SessionInfo,
 };
+use crate::notify;
 use crate::forwards::{
     ForwardKind, ForwardManager, ForwardRule, ForwardRuleInput, ForwardStatus,
 };
@@ -15,6 +16,7 @@ use crate::ssh;
 use crate::ssh_config::{self, SshConfigPreview};
 use crate::state::AppState;
 use crate::tray;
+use crate::ui_state::UiStateStore;
 
 /// Answer to the close confirmation dialog: keep running in the tray, quit, or
 /// stay in the foreground.
@@ -35,6 +37,13 @@ pub fn set_close_behavior(
     behavior: String,
 ) -> Result<(), String> {
     close_guard.set_behavior(&behavior)
+}
+
+/// Persists whether the next launch opens the window or stays in the tray.
+/// The value is read in Rust during startup, so it must not live in the webview.
+#[tauri::command]
+pub fn set_start_minimized(ui_state: State<'_, UiStateStore>, enabled: bool) -> Result<(), String> {
+    ui_state.set_start_minimized(enabled)
 }
 
 #[tauri::command]
@@ -67,10 +76,23 @@ pub fn preview_command(
 
 #[tauri::command]
 pub async fn run_command(
+    app: AppHandle,
     state: State<'_, AppState>,
     request: CommandRequest,
 ) -> Result<CommandOutcome, String> {
-    state.run_command(request).await
+    let outcome = state.run_command(request).await?;
+    if let CommandOutcome::PendingApproval { approval } = &outcome {
+        notify::attention(
+            &app,
+            "命令等待审批",
+            &format!(
+                "{} · {}",
+                approval.connection_alias,
+                approval.risk.label_zh()
+            ),
+        );
+    }
+    Ok(outcome)
 }
 
 #[tauri::command]
@@ -176,7 +198,7 @@ pub async fn pty_open(
     };
 
     let result = pty
-        .open(app, session_id.clone(), meta, params, cancel)
+        .open(app.clone(), session_id.clone(), meta, params, cancel)
         .await;
     pty.clear_cancel(&request_id);
 
@@ -205,6 +227,13 @@ pub async fn pty_open(
                 Some(&connection_id),
                 format!("PTY 连接失败：{target}：{error}"),
             );
+            if matches!(
+                &error,
+                crate::ssh::SshError::HostKeyUnknown { .. }
+                    | crate::ssh::SshError::HostKeyChanged { .. }
+            ) {
+                notify::attention(&app, "主机密钥需要确认", &format!("{target}：请确认指纹后重试"));
+            }
             Err(PtyOpenError::from_ssh(&error))
         }
     }

@@ -102,6 +102,11 @@ impl AuthBroker {
                     instructions,
                     prompts,
                 };
+                crate::notify::attention(
+                    &app,
+                    "ShellX 需要认证",
+                    &format!("{}：{}", payload.host, payload.name),
+                );
                 if app.emit(EVENT_AUTH_PROMPT, payload).is_err() {
                     return Err(SshError::Unsupported(
                         "无法在界面中显示认证提示".to_string(),

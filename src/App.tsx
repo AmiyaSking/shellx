@@ -137,6 +137,12 @@ export default function App() {
     void api.setCloseBehavior(settings.closeBehavior).catch(() => undefined);
   }, [settings.closeBehavior]);
 
+  // Startup visibility is decided in Rust before the webview loads, so the
+  // renderer only mirrors the persisted setting into ui_state.json.
+  useEffect(() => {
+    void api.setStartMinimized(settings.startMinimized).catch(() => undefined);
+  }, [settings.startMinimized]);
+
   const connectionById = useMemo(
     () => new Map(connections.map((connection) => [connection.id, connection])),
     [connections],

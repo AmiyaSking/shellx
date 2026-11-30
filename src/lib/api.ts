@@ -171,6 +171,11 @@ export const api = {
       ? invoke<void>("set_close_behavior", { behavior })
       : Promise.resolve(),
 
+  setStartMinimized: (enabled: boolean): Promise<void> =>
+    isTauri()
+      ? invoke<void>("set_start_minimized", { enabled })
+      : Promise.resolve(),
+
   previewSshConfig: (): Promise<SshConfigPreview> =>
     isTauri()
       ? invoke<SshConfigPreview>("preview_ssh_config")

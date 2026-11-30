@@ -178,6 +178,22 @@ export default function SettingsDrawer({ open, onClose }: Props) {
                 <option value="exit">直接退出</option>
               </select>
             </label>
+
+            <label className="settings-row settings-check">
+              <span className="settings-copy">
+                <strong>启动时最小化到托盘</strong>
+                <span className="muted small">
+                  启动后不显示窗口，仅保留托盘图标与后台服务
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={settings.startMinimized}
+                onChange={(event) =>
+                  update({ startMinimized: event.target.checked })
+                }
+              />
+            </label>
           </section>
 
           <section className="settings-section">
