@@ -147,6 +147,20 @@ pub fn export_audit(state: State<'_, AppState>, path: String) -> Result<usize, S
 }
 
 #[tauri::command]
+pub fn get_redaction_rules(state: State<'_, AppState>) -> Vec<String> {
+    state.redaction_rules()
+}
+
+/// Applies user-defined masking regexes immediately; built-in rules stay active.
+#[tauri::command]
+pub fn set_redaction_rules(
+    state: State<'_, AppState>,
+    patterns: Vec<String>,
+) -> Result<(), String> {
+    state.set_redaction_rules(patterns)
+}
+
+#[tauri::command]
 pub fn list_sessions(state: State<'_, AppState>) -> Result<Vec<SessionInfo>, String> {
     state.list_sessions()
 }

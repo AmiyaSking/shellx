@@ -89,6 +89,18 @@ export const api = {
   exportAudit: (path: string): Promise<number> =>
     isTauri() ? invoke<number>("export_audit", { path }) : Promise.resolve(0),
 
+  getRedactionRules: (): Promise<string[]> =>
+    isTauri()
+      ? invoke<string[]>("get_redaction_rules")
+      : Promise.resolve([...mockState.redactionRules]),
+
+  setRedactionRules: (patterns: string[]): Promise<void> =>
+    isTauri()
+      ? invoke<void>("set_redaction_rules", { patterns })
+      : Promise.resolve().then(() => {
+          mockState.redactionRules = [...patterns];
+        }),
+
   mcpServerInfo: (): Promise<McpServerInfo> =>
     isTauri() ? invoke<McpServerInfo>("mcp_server_info") : mock.mcpServerInfo(),
 
@@ -383,6 +395,7 @@ const demoConnections: Connection[] = [
 
 const mockState = {
   connections: demoConnections,
+  redactionRules: [] as string[],
   approvals: new Map<
     string,
     { request: ApprovalRequest; command: string; source: CommandRequest["source"] }

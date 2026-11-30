@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant};
 
 use chrono::Utc;
@@ -18,7 +18,7 @@ use crate::models::{
     McpServerInfo, PolicyAction, PolicyDecision, RiskLevel, SessionInfo,
 };
 use crate::policy::PolicyEngine;
-use crate::redaction::Redactor;
+use crate::redaction::{self, Redactor};
 use crate::sessions::{SessionManager, SessionOutputPage};
 use crate::ssh::{self, ConnectParams, Credential, JumpHost};
 use crate::vault::SecretVault;
@@ -87,7 +87,8 @@ pub struct AppState {
     vault: SecretVault,
     audit: Arc<AuditLogger>,
     policy: PolicyEngine,
-    redactor: Arc<Redactor>,
+    redactor: Arc<RwLock<Redactor>>,
+    redaction_path: PathBuf,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, String> {
@@ -109,6 +110,8 @@ impl AppState {
                 policy
             }
         };
+        let redaction_path = data_dir.join("redaction.json");
+        let redaction_patterns = redaction::load_custom(&redaction_path);
         let state = Self {
             data_dir: data_dir.clone(),
             connections: Mutex::new(connections),
@@ -121,7 +124,8 @@ impl AppState {
             vault: SecretVault::new(),
             audit: Arc::new(AuditLogger::new(&data_dir)),
             policy: PolicyEngine,
-            redactor: Arc::new(Redactor::new()),
+            redactor: Arc::new(RwLock::new(Redactor::with_custom(&redaction_patterns))),
+            redaction_path,
         };
         let _ = state.audit.log(make_audit(
             AuditSource::System,
@@ -686,6 +690,31 @@ impl AppState {
         self.audit.export(path)
     }
 
+    pub fn redaction_rules(&self) -> Vec<String> {
+        self.redactor
+            .read()
+            .map(|redactor| redactor.custom_patterns().to_vec())
+            .unwrap_or_default()
+    }
+
+    /// Validates, persists and hot-swaps the user-defined masking rules. Built-in
+    /// rules can never be removed.
+    pub fn set_redaction_rules(&self, patterns: Vec<String>) -> Result<(), String> {
+        let normalized: Vec<String> = patterns
+            .into_iter()
+            .map(|pattern| pattern.trim().to_string())
+            .filter(|pattern| !pattern.is_empty())
+            .collect();
+        redaction::validate(&normalized)?;
+        redaction::save_custom(&self.redaction_path, &normalized)?;
+        let mut redactor = self
+            .redactor
+            .write()
+            .map_err(|_| "脱敏规则锁不可用".to_string())?;
+        *redactor = Redactor::with_custom(&normalized);
+        Ok(())
+    }
+
     pub fn list_sessions(&self) -> Result<Vec<SessionInfo>, String> {
         Ok(lock(&self.sessions)?.list())
     }
@@ -947,8 +976,12 @@ impl AppState {
             let outcome = match exec {
                 Ok(exec) => {
                     let exit_code = exec.exit_status.map(|status| status as i32);
-                    let (output, truncated) =
-                        finalize_output(exec.output, redactor.as_ref());
+                    let (output, truncated) = {
+                        let redactor = redactor
+                            .read()
+                            .unwrap_or_else(|error| error.into_inner());
+                        finalize_output(exec.output, &redactor)
+                    };
                     if let Ok(mut sessions) = sessions.lock() {
                         sessions.finish_command(
                             &task_session_id,

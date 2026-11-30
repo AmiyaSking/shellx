@@ -1824,6 +1824,26 @@ body.is-resizing-panes-column * {
   color: var(--text);
 }
 
+.settings-textarea {
+  width: 100%;
+  min-height: 92px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.settings-textarea:focus {
+  border-color: color-mix(in oklab, var(--brand) 50%, transparent);
+  outline: none;
+}
+
 .settings-row input[type="range"] {
   width: 140px;
   accent-color: var(--brand);

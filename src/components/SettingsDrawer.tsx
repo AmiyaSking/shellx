@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { api } from "../lib/api";
 import {
   DEFAULT_SETTINGS,
   loadSettings,
@@ -20,6 +21,10 @@ const SCROLLBACK_OPTIONS = [1000, 5000, 10000, 30000, 100000];
 
 export default function SettingsDrawer({ open, onClose }: Props) {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [redactionText, setRedactionText] = useState("");
+  const [redactionBusy, setRedactionBusy] = useState(false);
+  const [redactionError, setRedactionError] = useState<string | null>(null);
+  const [redactionNotice, setRedactionNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const onSettings = (event: Event) => {
@@ -28,6 +33,44 @@ export default function SettingsDrawer({ open, onClose }: Props) {
     window.addEventListener(SETTINGS_EVENT, onSettings);
     return () => window.removeEventListener(SETTINGS_EVENT, onSettings);
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void api
+      .getRedactionRules()
+      .then((rules) => {
+        if (!cancelled) setRedactionText(rules.join("\n"));
+      })
+      .catch((err) => {
+        if (!cancelled) setRedactionError(String(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  const saveRedaction = async () => {
+    const patterns = redactionText
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    setRedactionBusy(true);
+    setRedactionError(null);
+    setRedactionNotice(null);
+    try {
+      await api.setRedactionRules(patterns);
+      setRedactionNotice(
+        patterns.length > 0
+          ? `已生效：${patterns.length} 条自定义规则`
+          : "已清空自定义规则，内置规则仍然生效",
+      );
+    } catch (err) {
+      setRedactionError(String(err));
+    } finally {
+      setRedactionBusy(false);
+    }
+  };
 
   const update = (patch: Partial<AppSettings>) => {
     const next = { ...settings, ...patch };
@@ -153,6 +196,33 @@ export default function SettingsDrawer({ open, onClose }: Props) {
                 onChange={(event) => update({ copyOnSelect: event.target.checked })}
               />
             </label>
+          </section>
+
+          <section className="settings-section">
+            <h3>输出脱敏</h3>
+            <p className="muted small">
+              命令输出交给 Agent 或写入审计前会先脱敏；内置规则始终生效，自定义规则每行一条正则，命中内容替换为
+              [REDACTED]。
+            </p>
+            <textarea
+              className="settings-textarea"
+              rows={4}
+              spellCheck={false}
+              placeholder={"例如：\\bdeploy-[0-9]{6}\\b"}
+              value={redactionText}
+              onChange={(event) => setRedactionText(event.target.value)}
+            />
+            {redactionError && <div className="form-error">{redactionError}</div>}
+            {redactionNotice && <p className="muted small">{redactionNotice}</p>}
+            <div className="flex justify-end">
+              <Button
+                size="sm"
+                disabled={redactionBusy}
+                onClick={() => void saveRedaction()}
+              >
+                {redactionBusy ? "保存中…" : "保存脱敏规则"}
+              </Button>
+            </div>
           </section>
 
           <section className="settings-section">

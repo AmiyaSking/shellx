@@ -107,6 +107,8 @@ pub fn run() {
             commands::list_audit_entries,
             commands::prune_audit,
             commands::export_audit,
+            commands::get_redaction_rules,
+            commands::set_redaction_rules,
             commands::list_sessions,
             commands::close_session,
             commands::mcp_server_info,
