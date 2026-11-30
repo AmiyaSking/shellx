@@ -89,44 +89,8 @@ pub struct AccessClientImport {
 
 /// Decode and validate an `accessclient://` link.
 pub fn parse_link(input: &str) -> Result<AccessClientLink, String> {
-    let trimmed = input.trim();
-    if trimmed.is_empty() {
-        return Err("请粘贴 accessclient:// 链接".into());
-    }
-
-    let payload = match trimmed
-        .get(..PREFIX.len())
-        .filter(|prefix| prefix.eq_ignore_ascii_case(PREFIX))
-    {
-        Some(_) => &trimmed[PREFIX.len()..],
-        // Accept a bare payload as a convenience when the scheme was stripped
-        // by a chat client or terminal.
-        None => trimmed,
-    };
-    let payload = percent_decode(payload);
-    let payload = payload.replace('-', "+").replace('_', "/");
-    let compressed = base64_decode(&payload)
-        .map_err(|_| "链接不是有效的 base64 数据".to_string())?;
-    if compressed.is_empty() {
-        return Err("链接内容为空".into());
-    }
-
-    let mut decoder = ZlibDecoder::new(compressed.as_slice());
-    let mut raw = Vec::new();
-    decoder
-        .by_ref()
-        .take((MAX_PAYLOAD_BYTES + 1) as u64)
-        .read_to_end(&mut raw)
-        .map_err(|_| "链接解压失败，可能不是有效的 AccessClient 数据".to_string())?;
-    if raw.len() > MAX_PAYLOAD_BYTES {
-        return Err("AccessClient 链接数据过大".into());
-    }
-
-    let value: Value = serde_json::from_slice(&raw)
-        .map_err(|_| "AccessClient 链接内容不是合法 JSON".to_string())?;
-    let app_name = string_field(&value, &["app"])
-        .ok_or_else(|| "链接缺少 app 字段".to_string())?
-        .to_ascii_lowercase();
+    let value = decode_value(input)?;
+    let app_name = app_name_from_value(&value)?;
     let (app, host_keys, port_keys, user_keys, password_keys) = match app_name.as_str() {
         "winscp" | "xftp" => (
             AccessClientApp::Sftp,
@@ -175,6 +139,92 @@ pub fn parse_link(input: &str) -> Result<AccessClientLink, String> {
         target,
         environment,
     })
+}
+
+/// Read only the launcher's app name. Used before importing so unsupported
+/// apps (for example RDP) can be forwarded to the original AccessClient.
+pub fn app_name(input: &str) -> Result<String, String> {
+    decode_value(input).and_then(|value| app_name_from_value(&value))
+}
+
+/// Whether ShellX has an import path for this launcher app.
+pub fn is_supported_link(input: &str) -> Result<bool, String> {
+    Ok(matches!(
+        app_name(input)?.as_str(),
+        "winscp" | "xftp" | "putty"
+    ))
+}
+
+/// Find an `accessclient://` link in process arguments. The protocol handler
+/// launches `shellx.exe --accessclient "<url>"`; accepting a bare URL too makes
+/// manual launches and other registrations work.
+pub fn link_from_args<I, S>(args: I) -> Option<String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let mut expect_link = false;
+    for arg in args {
+        let arg = arg.as_ref();
+        if expect_link {
+            return arg.starts_with(PREFIX).then(|| arg.to_string());
+        }
+        if arg == "--accessclient" {
+            expect_link = true;
+            continue;
+        }
+        if let Some(link) = arg.strip_prefix("--accessclient=") {
+            return link.starts_with(PREFIX).then(|| link.to_string());
+        }
+        if arg.starts_with(PREFIX) {
+            return Some(arg.to_string());
+        }
+    }
+    None
+}
+
+fn app_name_from_value(value: &Value) -> Result<String, String> {
+    string_field(value, &["app"])
+        .map(|name| name.to_ascii_lowercase())
+        .ok_or_else(|| "链接缺少 app 字段".to_string())
+}
+
+fn decode_value(input: &str) -> Result<Value, String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Err("请粘贴 accessclient:// 链接".into());
+    }
+
+    let payload = match trimmed
+        .get(..PREFIX.len())
+        .filter(|prefix| prefix.eq_ignore_ascii_case(PREFIX))
+    {
+        Some(_) => &trimmed[PREFIX.len()..],
+        // Accept a bare payload as a convenience when the scheme was stripped
+        // by a chat client or terminal.
+        None => trimmed,
+    };
+    let payload = percent_decode(payload);
+    let payload = payload.replace('-', "+").replace('_', "/");
+    let compressed = base64_decode(&payload)
+        .map_err(|_| "链接不是有效的 base64 数据".to_string())?;
+    if compressed.is_empty() {
+        return Err("链接内容为空".into());
+    }
+
+    let mut decoder = ZlibDecoder::new(compressed.as_slice());
+    let mut raw = Vec::new();
+    decoder
+        .by_ref()
+        .take((MAX_PAYLOAD_BYTES + 1) as u64)
+        .read_to_end(&mut raw)
+        .map_err(|_| "链接解压失败，可能不是有效的 AccessClient 数据".to_string())?;
+    if raw.len() > MAX_PAYLOAD_BYTES {
+        return Err("AccessClient 链接数据过大".into());
+    }
+
+    serde_json::from_slice(&raw)
+        .map_err(|_| "AccessClient 链接内容不是合法 JSON".to_string())
 }
 
 fn string_field(value: &Value, keys: &[&str]) -> Option<String> {
@@ -393,6 +443,40 @@ mod tests {
     fn rejects_a_link_that_is_not_zlib_compressed() {
         let link = format!("{PREFIX}{}", base64_encode(br#"{"app":"winscp"}"#));
         assert!(parse_link(&link).is_err());
+    }
+
+    #[test]
+    fn peeks_the_app_before_importing() {
+        let winscp = make_link(json!({
+            "app": "winscp",
+            "Host": "127.0.0.1",
+            "User": "tester",
+            "PWD": "YWJj"
+        }));
+        let rdp = make_link(json!({
+            "app": "mstsc",
+            "Host": "127.0.0.1"
+        }));
+
+        assert_eq!(app_name(&winscp).unwrap(), "winscp");
+        assert!(is_supported_link(&winscp).unwrap());
+        assert!(!is_supported_link(&rdp).unwrap());
+    }
+
+    #[test]
+    fn finds_the_link_in_process_arguments() {
+        let link = "accessclient://abc";
+        assert_eq!(
+            link_from_args(["--accessclient", link]).as_deref(),
+            Some(link)
+        );
+        assert_eq!(link_from_args([link]).as_deref(), Some(link));
+        assert_eq!(
+            link_from_args(["--accessclient=accessclient://abc"]).as_deref(),
+            Some(link)
+        );
+        assert!(link_from_args(["--mcp-stdio"]).is_none());
+        assert!(link_from_args(["--accessclient", "--other"]).is_none());
     }
 
     #[test]

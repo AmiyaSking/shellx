@@ -109,6 +109,11 @@ export default function AccessClientImportDrawer({
         </div>
 
         <div className="muted small">
+          不想每次手动复制？到「设置 → AccessClient
+          自动接管」开启后，齐治门户的「访问」会直接唤起 ShellX。
+        </div>
+
+        <div className="muted small">
           支持 <code>winscp</code> / <code>xftp</code>（SFTP）和{" "}
           <code>putty</code>（终端）。网关地址、账号和口令都从链接中读取，
           不需要在 ShellX 里另配跳板机。环境会按目标名称推断，无法判断时按生产处理，

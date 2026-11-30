@@ -74,6 +74,19 @@ export interface AccessClientImport {
   app: AccessClientApp;
 }
 
+/** Imports/errors queued by the `accessclient://` protocol handler. */
+export interface AccessClientPending {
+  imports: AccessClientImport[];
+  errors: string[];
+}
+
+/** Per-user Windows protocol handler state. */
+export interface AccessClientHandlerStatus {
+  supported: boolean;
+  registered: boolean;
+  originalCommand?: string | null;
+}
+
 export type AuditSource = "user" | "agent" | "system";
 
 export type RiskLevel = "low" | "medium" | "high" | "critical";

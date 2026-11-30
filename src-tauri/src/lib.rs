@@ -1,4 +1,5 @@
 mod accessclient;
+mod accessclient_handler;
 mod audit;
 mod auth_broker;
 mod commands;
@@ -38,13 +39,24 @@ pub fn run_mcp_stdio() -> Result<(), String> {
     mcp_stdio::run()
 }
 
+/// Handle an unsupported protocol link before Tauri starts, so an RDP/other
+/// QiZhi link can be forwarded without briefly opening the ShellX window.
+/// Returns true when the process should exit because the link was handled.
+pub fn handle_accessclient_before_gui() -> bool {
+    accessclient_handler::handle_before_gui()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
         // Must be the first plugin: a second launch hands its argv over and
         // exits, so two instances can never write the same data directory.
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            tray::show_main(app);
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if let Some(link) = accessclient::link_from_args(argv) {
+                accessclient_handler::handle_incoming_link(app, &link);
+            } else {
+                tray::show_main(app);
+            }
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
@@ -79,7 +91,11 @@ pub fn run() {
             app.manage(auth_broker::AuthBroker::new());
             app.manage(tray::CloseGuard::default());
             app.manage(ui_state);
+            app.manage(accessclient_handler::AccessClientInbox::new());
             tray::build(app)?;
+            if let Some(link) = accessclient::link_from_args(std::env::args().skip(1)) {
+                accessclient_handler::handle_incoming_link(app.handle(), &link);
+            }
             // A click on a background notification brings the window back.
             // Registering a handler also switches the plugin to its tracked
             // path, which is what reports the click ("tap") at all.
@@ -103,6 +119,9 @@ pub fn run() {
             commands::export_connections,
             commands::import_connections,
             commands::import_accessclient_link,
+            commands::take_accessclient_pending,
+            commands::get_accessclient_handler,
+            commands::set_accessclient_handler,
             commands::preview_command,
             commands::run_command,
             commands::resolve_approval,

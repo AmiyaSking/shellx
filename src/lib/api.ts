@@ -1,7 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { McpLaunchInfo } from "./mcpClientConfigs";
 import type {
+  AccessClientHandlerStatus,
   AccessClientImport,
+  AccessClientPending,
   ApprovalRequest,
   AuditEntry,
   CommandOutcome,
@@ -67,6 +69,30 @@ export const api = {
       ? invoke<AccessClientImport>("import_accessclient_link", { link })
       : Promise.reject(
           new Error("浏览器 Mock 模式不支持 AccessClient 链接导入，请使用桌面版"),
+        ),
+
+  /** Drain imports/errors queued by the Windows protocol handler. */
+  takeAccessClientPending: (): Promise<AccessClientPending> =>
+    isTauri()
+      ? invoke<AccessClientPending>("take_accessclient_pending")
+      : Promise.resolve({ imports: [], errors: [] }),
+
+  getAccessClientHandler: (): Promise<AccessClientHandlerStatus> =>
+    isTauri()
+      ? invoke<AccessClientHandlerStatus>("get_accessclient_handler")
+      : Promise.resolve({
+          supported: false,
+          registered: false,
+          originalCommand: null,
+        }),
+
+  setAccessClientHandler: (
+    enabled: boolean,
+  ): Promise<AccessClientHandlerStatus> =>
+    isTauri()
+      ? invoke<AccessClientHandlerStatus>("set_accessclient_handler", { enabled })
+      : Promise.reject(
+          new Error("浏览器 Mock 模式不支持自动接管 AccessClient 链接"),
         ),
 
   runCommand: (request: CommandRequest): Promise<CommandOutcome> =>

@@ -816,6 +816,54 @@ export default function App() {
     ],
   );
 
+  const accessClientImportRef = useRef(handleAccessClientImported);
+  useEffect(() => {
+    accessClientImportRef.current = handleAccessClientImported;
+  }, [handleAccessClientImported]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+
+    const drain = async () => {
+      try {
+        const pending = await api.takeAccessClientPending();
+        if (disposed) return;
+        for (const imported of pending.imports) {
+          await accessClientImportRef.current(imported);
+        }
+        if (pending.errors.length > 0) {
+          setError(pending.errors.join("；"));
+        }
+      } catch (err) {
+        if (!disposed) setError(String(err));
+      }
+    };
+
+    void listen("accessclient:ready", () => {
+      void drain();
+    })
+      .then((dispose) => {
+        if (disposed) {
+          dispose();
+          return;
+        }
+        unlisten = dispose;
+        // Register first, then drain so a link arriving during startup either
+        // lands in the inbox or hits the listener.
+        void drain();
+      })
+      .catch((err) => {
+        if (!disposed) setError(String(err));
+      });
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
   const openForwards = useCallback(() => {
     closeSidePanels();
     setForwardOpen(true);

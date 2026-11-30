@@ -45,6 +45,7 @@ ShellX 面向两类使用者：
 | 端口转发（-L / -R / -D） | ✅ 已实现 | 规则持久化，手动启动/停止，每规则独立 SSH 连接 |
 | SFTP 文件浏览 / 上传 / 下载 | ✅ 已实现 | 独立会话、目录操作（目录递归删除）、流式传输、进度显示与取消 |
 | AccessClient 链接导入 | ✅ 已实现 | 粘贴齐治 `accessclient://` 链接，直接打开终端/SFTP；一次性口令只写入系统凭据存储 |
+| AccessClient 自动接管 | ✅ 已实现（Windows） | 设置中注册当前用户的 `accessclient://` 处理器，门户点击访问直接唤起 ShellX；RDP 等链接转交原 AccessClient |
 | 每连接 TERM / 编码 / 启动命令 | ✅ 已实现 | UTF-8 / GBK / GB18030 / Big5，登录后自动执行 |
 | keyboard-interactive / 2FA | ✅ 已实现 | 全局弹窗；终端、端口转发、SFTP、跳板机均支持 |
 | 旧算法兼容 | ✅ 已实现 | 每连接可选 ssh-rsa / SHA-1 KEX/MAC / CBC / 3DES |
@@ -115,6 +116,7 @@ Tauri Backend / Local Core (Rust)
   ├─ ssh.rs            russh 连接 / 主机密钥 / Agent / 跳板机 / PTY 通道
   ├─ ssh_config.rs     OpenSSH config 只读解析（导入预览）
   ├─ accessclient.rs   齐治 AccessClient 链接解析与导入
+  ├─ accessclient_handler.rs  protocol 注册、自动导入与原 AccessClient 转交
   ├─ forwards.rs       本地/远程/SOCKS5 端口转发与规则持久化
   ├─ sftp.rs           SFTP 文件浏览、目录操作、流式传输与进度
   ├─ pty.rs            PTY 会话表 / 事件桥 / 输出批处理与背压 / 超时与取消
@@ -352,6 +354,8 @@ Claude Code、Cursor、CodeBuddy Code CLI、ZCode、TRAE、VS Code、Windsurf、
 - 「兼容旧算法」默认关闭，开启后会加入 ssh-rsa、SHA-1 KEX/MAC、CBC 与 3DES；仅用于老旧服务器/网络设备，会降低连接安全性。
 - SFTP 会话独立于终端会话；桌面端 SFTP 面板首次连接会弹出主机密钥确认，MCP 的 SFTP 会话运行在 stdio 进程内、无法弹窗，因此仍需先在桌面端终端连接中确认主机密钥。上传会覆盖同名远端文件；删除目录会递归删除其中的全部内容（会先弹出确认）；上传/下载可随时取消，取消后可能留下部分本地或远端文件；重命名采用 SFTP RENAME，目标存在时的行为取决于服务器。
 - AccessClient 链接导入会从齐治 `accessclient://` 链接中解出网关、账号和一次性口令，创建或更新一条「堡垒机」连接并自动打开对应界面；口令只写入系统凭据存储，不进入 `connections.json`、审计或会话输出。链接中的口令过期后，重新从齐治门户复制链接导入即可；同一目标会复用原连接。
+- 在「设置 → AccessClient 自动接管」开启后，ShellX 会为当前 Windows 用户注册 `accessclient://` 协议处理器；齐治门户点击「访问」时直接启动 ShellX 并自动打开终端/SFTP，无需再从网页请求里复制链接。注册写在 `HKCU\Software\Classes`，不覆盖机器级配置；取消接管后恢复原 AccessClient。`mstsc` 等非 SFTP/终端链接会转发给原 `LoaderShell.exe`。
+- 自动接管通过 `shellx.exe --accessclient "<url>"` 启动；已有 ShellX 实例时由单实例机制把链接交给正在运行的窗口。链接和一次性口令只在 Rust 侧解析，前端只收到导入后的连接信息和错误。
 - 齐治网关不是标准 SSH ProxyJump，不要在 ShellX 里把网关配置成「跳板机」；导入后的连接本身就是到网关的 SSH 连接。
 - 端口转发规则在「转发」面板管理；主机密钥必须先在终端连接中确认。每条运行中的规则使用独立 SSH 连接，不共享终端会话。MCP 启动的转发运行在 stdio 进程内，与桌面端「转发」面板的运行状态互不共享，但规则本身通过 `forwards.json` 共享。
 - `-R` 的非回环监听需要服务器端允许 `GatewayPorts`；`-D` 当前为无认证 SOCKS5，建议只监听 `127.0.0.1`。

@@ -87,6 +87,27 @@ pub fn import_accessclient_link(
     state.import_accessclient_link(&link)
 }
 
+/// Fetch imports/errors queued by the `accessclient://` protocol handler.
+#[tauri::command]
+pub fn take_accessclient_pending(
+    inbox: State<'_, crate::accessclient_handler::AccessClientInbox>,
+) -> crate::accessclient_handler::AccessClientPending {
+    inbox.take()
+}
+
+#[tauri::command]
+pub fn get_accessclient_handler(
+) -> Result<crate::accessclient_handler::AccessClientHandlerStatus, String> {
+    crate::accessclient_handler::handler_status()
+}
+
+#[tauri::command]
+pub fn set_accessclient_handler(
+    enabled: bool,
+) -> Result<crate::accessclient_handler::AccessClientHandlerStatus, String> {
+    crate::accessclient_handler::set_handler(enabled)
+}
+
 #[tauri::command]
 pub fn get_start_minimized(ui_state: State<'_, UiStateStore>) -> bool {
     ui_state.start_minimized()

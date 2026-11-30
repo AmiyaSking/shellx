@@ -9,6 +9,7 @@ import {
   type CloseBehavior,
 } from "../lib/settings";
 import { THEMES } from "../lib/theme";
+import type { AccessClientHandlerStatus } from "../lib/types";
 import { Button } from "./ui/button";
 import DrawerShell from "./shell/DrawerShell";
 
@@ -25,6 +26,15 @@ export default function SettingsDrawer({ open, onClose }: Props) {
   const [redactionBusy, setRedactionBusy] = useState(false);
   const [redactionError, setRedactionError] = useState<string | null>(null);
   const [redactionNotice, setRedactionNotice] = useState<string | null>(null);
+  const [accessClientHandler, setAccessClientHandler] =
+    useState<AccessClientHandlerStatus | null>(null);
+  const [accessClientHandlerBusy, setAccessClientHandlerBusy] = useState(false);
+  const [accessClientHandlerError, setAccessClientHandlerError] = useState<
+    string | null
+  >(null);
+  const [accessClientHandlerNotice, setAccessClientHandlerNotice] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     const onSettings = (event: Event) => {
@@ -50,6 +60,23 @@ export default function SettingsDrawer({ open, onClose }: Props) {
     };
   }, [open]);
 
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setAccessClientHandlerError(null);
+    void api
+      .getAccessClientHandler()
+      .then((status) => {
+        if (!cancelled) setAccessClientHandler(status);
+      })
+      .catch((err) => {
+        if (!cancelled) setAccessClientHandlerError(String(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
   const saveRedaction = async () => {
     const patterns = redactionText
       .split("\n")
@@ -69,6 +96,33 @@ export default function SettingsDrawer({ open, onClose }: Props) {
       setRedactionError(String(err));
     } finally {
       setRedactionBusy(false);
+    }
+  };
+
+  const changeAccessClientHandler = async (enabled: boolean) => {
+    if (
+      enabled &&
+      !window.confirm(
+        "将把当前用户的 accessclient:// 链接交给 ShellX 打开；RDP 等非 SFTP/终端链接会转交原 AccessClient。继续？",
+      )
+    ) {
+      return;
+    }
+    setAccessClientHandlerBusy(true);
+    setAccessClientHandlerError(null);
+    setAccessClientHandlerNotice(null);
+    try {
+      const status = await api.setAccessClientHandler(enabled);
+      setAccessClientHandler(status);
+      setAccessClientHandlerNotice(
+        enabled
+          ? "已接管 accessclient://；从齐治门户点击访问会直接唤起 ShellX。"
+          : "已取消接管，恢复系统原有的 AccessClient 处理器。",
+      );
+    } catch (err) {
+      setAccessClientHandlerError(String(err));
+    } finally {
+      setAccessClientHandlerBusy(false);
     }
   };
 
@@ -196,6 +250,58 @@ export default function SettingsDrawer({ open, onClose }: Props) {
                 onChange={(event) => update({ copyOnSelect: event.target.checked })}
               />
             </label>
+          </section>
+
+          <section className="settings-section">
+            <h3>AccessClient 自动接管</h3>
+            <p className="muted small">
+              开启后，齐治门户的「访问」会直接唤起 ShellX，不需要再从网页请求里复制
+              accessclient:// 链接。仅注册到当前 Windows 用户；RDP
+              等非 SFTP/终端链接会转交原 AccessClient，首次接管时浏览器可能弹一次系统确认。
+            </p>
+
+            {!accessClientHandler && !accessClientHandlerError && (
+              <p className="muted small">读取协议状态中…</p>
+            )}
+
+            {accessClientHandler?.supported && (
+              <label className="settings-row settings-check">
+                <span className="settings-copy">
+                  <strong>接管 accessclient:// 链接</strong>
+                  <span className="muted small">
+                    取消后恢复系统原有的 AccessClient 处理器
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={accessClientHandler.registered}
+                  disabled={accessClientHandlerBusy}
+                  onChange={(event) =>
+                    void changeAccessClientHandler(event.target.checked)
+                  }
+                />
+              </label>
+            )}
+
+            {accessClientHandler && !accessClientHandler.supported && (
+              <p className="muted small">
+                当前平台不支持自动接管；仍可从 SFTP 面板或命令面板手动粘贴链接。
+              </p>
+            )}
+
+            {accessClientHandler?.supported &&
+              !accessClientHandler.originalCommand && (
+                <p className="muted small">
+                  未找到原 AccessClient 处理器；非 SFTP/终端链接将无法转交。
+                </p>
+              )}
+
+            {accessClientHandlerError && (
+              <div className="form-error">{accessClientHandlerError}</div>
+            )}
+            {accessClientHandlerNotice && (
+              <p className="muted small">{accessClientHandlerNotice}</p>
+            )}
           </section>
 
           <section className="settings-section">

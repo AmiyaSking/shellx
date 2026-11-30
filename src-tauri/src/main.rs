@@ -12,5 +12,11 @@ fn main() {
         return;
     }
 
+    // An unsupported accessclient:// link (for example RDP) is forwarded to
+    // QiZhi's own loader without starting the ShellX GUI.
+    if shellx_lib::handle_accessclient_before_gui() {
+        return;
+    }
+
     shellx_lib::run()
 }
