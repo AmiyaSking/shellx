@@ -197,6 +197,17 @@ impl SftpManager {
             .map(|entry| entry.shared.clone())
     }
 
+    pub fn has_connection(&self, connection_id: &str) -> bool {
+        self.sessions
+            .lock()
+            .map(|sessions| {
+                sessions
+                    .values()
+                    .any(|entry| entry.connection_id == connection_id)
+            })
+            .unwrap_or(false)
+    }
+
     /// An SFTP session for this connection whose token also permits a shell.
     pub fn shell_shared_for_connection(
         &self,

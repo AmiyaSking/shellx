@@ -378,6 +378,10 @@ impl AppState {
         })
     }
 
+    pub fn is_accessclient_connection(&self, id: &str) -> Result<bool, String> {
+        Ok(is_accessclient(&self.get_connection(id)?))
+    }
+
     /// QiZhi SFTP tokens reject shell channels; the UI hides the terminal
     /// action for these connections and the backend refuses the attempt.
     pub fn is_accessclient_sftp_only(&self, id: &str) -> Result<bool, String> {
@@ -427,6 +431,29 @@ impl AppState {
         if let Ok(mut used) = self.accessclient_used.lock() {
             used.remove(id);
         }
+    }
+
+    /// Remove every one-time AccessClient connection on application exit.
+    /// Their tokens are already spent (or expire with the portal session), so
+    /// keeping the rows would only leave dead entries in the connection list.
+    pub fn remove_accessclient_connections(&self) -> usize {
+        let ids: Vec<String> = lock(&self.connections)
+            .map(|connections| {
+                connections
+                    .list()
+                    .into_iter()
+                    .filter(|connection| is_accessclient(connection))
+                    .map(|connection| connection.id)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut removed = 0;
+        for id in ids {
+            if self.delete_connection(&id).is_ok() {
+                removed += 1;
+            }
+        }
+        removed
     }
 
     pub fn delete_connection(&self, id: &str) -> Result<(), String> {

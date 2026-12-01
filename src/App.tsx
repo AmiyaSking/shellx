@@ -122,6 +122,9 @@ export default function App() {
     string | null
   >(null);
   const [sftpAutoConnectRequest, setSftpAutoConnectRequest] = useState(0);
+  const [removedSftpConnectionId, setRemovedSftpConnectionId] = useState<
+    string | null
+  >(null);
   const [authPrompts, setAuthPrompts] = useState<AuthPromptEvent[]>([]);
   const [mcpInfo, setMcpInfo] = useState<McpServerInfo | null>(null);
   const [connectionEditor, setConnectionEditor] = useState<
@@ -140,6 +143,11 @@ export default function App() {
   const [explorerOpen, setExplorerOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const workspaceRestoredRef = useRef(false);
+  const tabsRef = useRef<TerminalTab[]>(tabs);
+
+  useEffect(() => {
+    tabsRef.current = tabs;
+  }, [tabs]);
 
   useEffect(() => {
     applyTheme(settings.theme);
@@ -780,6 +788,7 @@ export default function App() {
   const openSftpFor = useCallback(
     (connectionId: string | null) => {
       closeSidePanels();
+      setRemovedSftpConnectionId(null);
       setSftpInitialConnectionId(connectionId);
       setSftpOpen(true);
     },
@@ -804,6 +813,7 @@ export default function App() {
       setError(null);
       if (result.app === "sftp") {
         closeSidePanels();
+        setRemovedSftpConnectionId(null);
         setSftpInitialConnectionId(result.connection.id);
         setSftpAutoConnectRequest((current) => current + 1);
         setSftpOpen(true);
@@ -872,6 +882,72 @@ export default function App() {
       unlisten?.();
     };
   }, []);
+
+  const handleAccessClientRemoved = useCallback(
+    async (connectionId: string) => {
+      await refreshConnections();
+      const next = tabsRef.current.flatMap((tab) => {
+        const kept = tab.panes
+          .map((pane, index) => ({
+            pane,
+            size: tab.paneSizes[index] ?? 1,
+          }))
+          .filter(({ pane }) => pane.connectionId !== connectionId);
+        if (kept.length === 0) return [];
+        const panes = kept.map(({ pane }) => pane);
+        const paneSizes = kept.map(({ size }) => size);
+        const activePaneId = panes.some(
+          (pane) => pane.id === tab.activePaneId,
+        )
+          ? tab.activePaneId
+          : panes[0].id;
+        return [{ ...tab, panes, paneSizes, activePaneId }];
+      });
+      setTabs(next);
+      setActiveTabId((active) =>
+        next.some((tab) => tab.id === active)
+          ? active
+          : (next[next.length - 1]?.id ?? null),
+      );
+      setConnectionEditor((current) =>
+        current?.mode === "edit" && current.connection.id === connectionId
+          ? null
+          : current,
+      );
+      setPendingDelete((current) =>
+        current?.id === connectionId ? null : current,
+      );
+      setRemovedSftpConnectionId(connectionId);
+      setNotice("AccessClient 连接已随会话断开自动删除");
+      setError(null);
+    },
+    [refreshConnections],
+  );
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+
+    void listen<{ connectionId: string }>(
+      "accessclient:removed",
+      ({ payload }) => {
+        if (!disposed) void handleAccessClientRemoved(payload.connectionId);
+      },
+    )
+      .then((dispose) => {
+        if (disposed) dispose();
+        else unlisten = dispose;
+      })
+      .catch((err) => {
+        if (!disposed) setError(String(err));
+      });
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [handleAccessClientRemoved]);
 
   const openForwards = useCallback(() => {
     closeSidePanels();
@@ -1237,6 +1313,8 @@ export default function App() {
               sftpInitialConnectionId ?? activeConnection?.id ?? null
             }
             autoConnectRequest={sftpAutoConnectRequest}
+            removedConnectionId={removedSftpConnectionId}
+            onRemovedHandled={() => setRemovedSftpConnectionId(null)}
             open={sftpOpen}
             onClose={() => setSftpOpen(false)}
             onOpenTerminal={(connectionId) => {

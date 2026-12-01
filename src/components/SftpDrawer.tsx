@@ -22,6 +22,9 @@ interface Props {
   initialConnectionId?: string | null;
   /** Increment to auto-connect to `initialConnectionId` after an import. */
   autoConnectRequest?: number;
+  /** Backend auto-deleted this AccessClient connection; close if selected. */
+  removedConnectionId?: string | null;
+  onRemovedHandled?: () => void;
   open: boolean;
   onClose: () => void;
   /** Open a terminal on this SFTP session's already authenticated SSH connection. */
@@ -67,6 +70,8 @@ export default function SftpDrawer({
   connections,
   initialConnectionId,
   autoConnectRequest = 0,
+  removedConnectionId,
+  onRemovedHandled,
   open,
   onClose,
   onOpenTerminal,
@@ -150,12 +155,11 @@ export default function SftpDrawer({
 
   const connect = useCallback(async () => {
     if (!connectionId) return;
-    const seq = ++connectSeq.current;
     if (sessionRef.current) {
-      void api.sftpClose(sessionRef.current).catch(() => {});
-      sessionRef.current = null;
-      setSessionId(null);
+      setNotice("当前 SFTP 连接仍然有效；需要重连请先断开。");
+      return;
     }
+    const seq = ++connectSeq.current;
     setConnecting(true);
     setError(null);
     setNotice(null);
@@ -199,6 +203,31 @@ export default function SftpDrawer({
       if (seq === connectSeq.current) setConnecting(false);
     }
   }, [connectionId]);
+
+  const disconnect = useCallback(async () => {
+    const session = sessionRef.current;
+    sessionRef.current = null;
+    setSessionId(null);
+    setListing(null);
+    setPathInput("");
+    setProgress(null);
+    setError(null);
+    setNotice("SFTP 已断开。");
+    if (session) {
+      try {
+        await api.sftpClose(session);
+      } catch (err) {
+        setError(String(err));
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (removedConnectionId && connectionId === removedConnectionId) {
+      onClose();
+      onRemovedHandled?.();
+    }
+  }, [connectionId, onClose, onRemovedHandled, removedConnectionId]);
 
   useEffect(() => {
     if (!open || !autoConnectPending || !connectionId) return;
@@ -501,11 +530,20 @@ export default function SftpDrawer({
           </select>
           <Button
             size="sm"
-            disabled={!connectionId || connecting}
+            disabled={!connectionId || connecting || Boolean(sessionId)}
             onClick={() => void connect()}
           >
-            {connecting ? "连接中…" : sessionId ? "重新连接" : "连接"}
+            {connecting ? "连接中…" : sessionId ? "已连接" : "连接"}
           </Button>
+          {sessionId && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void disconnect()}
+            >
+              断开
+            </Button>
+          )}
           {onOpenTerminal && sessionId && !terminalUnavailable && (
             <Button
               size="sm"
@@ -514,9 +552,6 @@ export default function SftpDrawer({
             >
               打开终端
             </Button>
-          )}
-          {sessionId && (
-            <span className="mini-badge mcp-standard_controlled">已连接</span>
           )}
         </div>
 

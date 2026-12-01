@@ -188,6 +188,9 @@ pub fn run() {
             app_handle.state::<forwards::ForwardManager>().shutdown();
             app_handle.state::<sftp::SftpManager>().shutdown();
             app_handle.state::<auth_broker::AuthBroker>().shutdown();
+            app_handle
+                .state::<AppState>()
+                .remove_accessclient_connections();
         }
         _ => {}
     });

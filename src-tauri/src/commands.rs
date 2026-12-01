@@ -1,4 +1,4 @@
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
 use crate::auth_broker::AuthBroker;
@@ -244,6 +244,42 @@ fn open_error(message: impl Into<String>) -> PtyOpenError {
     }
 }
 
+/// AccessClient connections are one-time. Once the last terminal/SFTP surface
+/// for one goes away, remove it (and its expired token) instead of leaving a
+/// stale row in the connection list.
+fn cleanup_accessclient_if_idle(
+    app: &AppHandle,
+    state: &AppState,
+    pty: &PtyManager,
+    sftp: &SftpManager,
+    connection_id: &str,
+) {
+    if !state
+        .is_accessclient_connection(connection_id)
+        .unwrap_or(false)
+    {
+        return;
+    }
+    if pty.has_connection(connection_id) || sftp.has_connection(connection_id) {
+        return;
+    }
+    state.record_pty_event(
+        Some(connection_id),
+        "AccessClient 会话已断开，自动删除一次性连接",
+    );
+    match state.delete_connection(connection_id) {
+        Ok(()) => {
+            let _ = app.emit(
+                "accessclient:removed",
+                serde_json::json!({ "connectionId": connection_id }),
+            );
+        }
+        Err(error) => {
+            eprintln!("[shellx] 自动删除 AccessClient 连接失败：{error}");
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn pty_open(
     app: AppHandle,
@@ -414,8 +450,10 @@ pub async fn pty_signal(
 
 #[tauri::command]
 pub async fn pty_close(
+    app: AppHandle,
     state: State<'_, AppState>,
     pty: State<'_, PtyManager>,
+    sftp: State<'_, SftpManager>,
     session_id: String,
 ) -> Result<bool, String> {
     let meta = pty.close(&session_id).await?;
@@ -423,6 +461,13 @@ pub async fn pty_close(
         state.record_pty_event(
             Some(&meta.connection_id),
             format!("PTY 会话已关闭：{}", meta.connection_alias),
+        );
+        cleanup_accessclient_if_idle(
+            &app,
+            &state,
+            &pty,
+            &sftp,
+            &meta.connection_id,
         );
     }
     Ok(meta.is_some())
@@ -761,8 +806,10 @@ pub fn sftp_cancel(sftp: State<'_, SftpManager>, session_id: String) -> bool {
 
 #[tauri::command]
 pub async fn sftp_close(
+    app: AppHandle,
     state: State<'_, AppState>,
     sftp: State<'_, SftpManager>,
+    pty: State<'_, PtyManager>,
     session_id: String,
 ) -> Result<bool, String> {
     let connection_id = sftp.connection_id(&session_id);
@@ -770,6 +817,13 @@ pub async fn sftp_close(
     if closed {
         if let Some(connection_id) = connection_id {
             state.record_pty_event(Some(&connection_id), "SFTP 会话已关闭");
+            cleanup_accessclient_if_idle(
+                &app,
+                &state,
+                &pty,
+                &sftp,
+                &connection_id,
+            );
         }
     }
     Ok(closed)

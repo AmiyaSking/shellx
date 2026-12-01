@@ -382,6 +382,17 @@ impl PtyManager {
             .map(|entry| entry.conn.shared())
     }
 
+    pub fn has_connection(&self, connection_id: &str) -> bool {
+        self.entries
+            .lock()
+            .map(|entries| {
+                entries
+                    .values()
+                    .any(|entry| entry.meta.connection_id == connection_id)
+            })
+            .unwrap_or(false)
+    }
+
     /// Register an in-flight connection so `pty_cancel` can abort it.
     pub fn register_cancel(&self, request_id: &str) -> Result<Arc<Notify>, String> {
         let notify = Arc::new(Notify::new());
