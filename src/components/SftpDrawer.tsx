@@ -17,11 +17,19 @@ import ConfirmDialog from "./ConfirmDialog";
 import DrawerShell from "./shell/DrawerShell";
 import HostKeyDialog from "./HostKeyDialog";
 
+interface CachedSftpView {
+  sessionId: string;
+  listing: SftpListing;
+  path: string;
+}
+
 interface Props {
   connections: Connection[];
   initialConnectionId?: string | null;
   /** Increment to auto-connect to `initialConnectionId` after an import. */
   autoConnectRequest?: number;
+  /** Increment each time the drawer is asked to show a specific connection. */
+  openRequest?: number;
   /** Backend auto-deleted this AccessClient connection; close if selected. */
   removedConnectionId?: string | null;
   onRemovedHandled?: () => void;
@@ -70,6 +78,7 @@ export default function SftpDrawer({
   connections,
   initialConnectionId,
   autoConnectRequest = 0,
+  openRequest = 0,
   removedConnectionId,
   onRemovedHandled,
   open,
@@ -96,17 +105,25 @@ export default function SftpDrawer({
   const [autoConnectPending, setAutoConnectPending] = useState(false);
   const trustedHostKeysRef = useRef<HostKeyTrust[]>([]);
   const lastAutoConnectRequest = useRef(0);
-  const wasOpen = useRef(false);
+  const lastOpenRequest = useRef(0);
   const sessionRef = useRef<string | null>(null);
   const connectSeq = useRef(0);
+  /** One live SFTP session per connection, kept while the drawer is closed. */
+  const sessionsRef = useRef<Map<string, CachedSftpView>>(new Map());
 
   useEffect(() => {
     return () => {
       connectSeq.current += 1;
-      if (sessionRef.current) {
-        void api.sftpClose(sessionRef.current).catch(() => {});
-        sessionRef.current = null;
+      const sessionIds = new Set<string>();
+      if (sessionRef.current) sessionIds.add(sessionRef.current);
+      for (const cached of sessionsRef.current.values()) {
+        sessionIds.add(cached.sessionId);
       }
+      for (const sessionId of sessionIds) {
+        void api.sftpClose(sessionId).catch(() => {});
+      }
+      sessionRef.current = null;
+      sessionsRef.current.clear();
     };
   }, []);
 
@@ -122,17 +139,56 @@ export default function SftpDrawer({
     return () => unlisten?.();
   }, []);
 
+  const activateConnection = useCallback(
+    (nextId: string) => {
+      if (!nextId || nextId === connectionId) return;
+      if (sessionRef.current && listing) {
+        sessionsRef.current.set(connectionId, {
+          sessionId: sessionRef.current,
+          listing,
+          path: pathInput || listing.path,
+        });
+      }
+      connectSeq.current += 1;
+      setConnecting(false);
+      setLoading(false);
+      setBusyPath(null);
+      setProgress(null);
+      setError(null);
+      setNotice(null);
+      setPendingHostKey(null);
+      setHostKeyIssue(null);
+      setPendingRemove(null);
+      setAutoConnectPending(false);
+      trustedHostKeysRef.current = [];
+      setConnectionId(nextId);
+      const cached = sessionsRef.current.get(nextId);
+      sessionRef.current = cached?.sessionId ?? null;
+      setSessionId(cached?.sessionId ?? null);
+      setListing(cached?.listing ?? null);
+      setPathInput(cached?.path ?? "");
+    },
+    [connectionId, listing, pathInput],
+  );
+
   useEffect(() => {
-    const opening = open && !wasOpen.current;
-    wasOpen.current = open;
-    if (!opening || sessionRef.current) return;
+    if (connections.length === 0) return;
+    if (connections.some((item) => item.id === connectionId)) return;
+    activateConnection(connections[0].id);
+  }, [activateConnection, connections, connectionId]);
+
+  useEffect(() => {
+    if (!open || !openRequest || openRequest === lastOpenRequest.current) {
+      return;
+    }
+    lastOpenRequest.current = openRequest;
     if (
       initialConnectionId &&
       connections.some((item) => item.id === initialConnectionId)
     ) {
-      setConnectionId(initialConnectionId);
+      activateConnection(initialConnectionId);
     }
-  }, [connections, initialConnectionId, open]);
+  }, [activateConnection, connections, initialConnectionId, open, openRequest]);
 
   useEffect(() => {
     if (
@@ -149,9 +205,32 @@ export default function SftpDrawer({
     ) {
       return;
     }
-    setConnectionId(initialConnectionId);
+    activateConnection(initialConnectionId);
+    if (sessionRef.current) {
+      setAutoConnectPending(false);
+      return;
+    }
     setAutoConnectPending(true);
-  }, [autoConnectRequest, connections, initialConnectionId, open]);
+  }, [
+    activateConnection,
+    autoConnectRequest,
+    connections,
+    initialConnectionId,
+    open,
+  ]);
+
+  useEffect(() => {
+    if (open) return;
+    if (sessionRef.current && listing) {
+      sessionsRef.current.set(connectionId, {
+        sessionId: sessionRef.current,
+        listing,
+        path: pathInput || listing.path,
+      });
+    } else if (!sessionRef.current) {
+      sessionsRef.current.delete(connectionId);
+    }
+  }, [connectionId, listing, open, pathInput]);
 
   const selectedIsAccessClient = connections.some(
     (connection) =>
@@ -220,12 +299,17 @@ export default function SftpDrawer({
 
   const disconnect = useCallback(async () => {
     const session = sessionRef.current;
+    connectSeq.current += 1;
+    sessionsRef.current.delete(connectionId);
     sessionRef.current = null;
+    setConnecting(false);
     setSessionId(null);
     setListing(null);
     setPathInput("");
     setProgress(null);
     setError(null);
+    setPendingHostKey(null);
+    setHostKeyIssue(null);
     setNotice("SFTP 已断开。");
     if (session) {
       try {
@@ -234,13 +318,22 @@ export default function SftpDrawer({
         setError(String(err));
       }
     }
-  }, []);
+  }, [connectionId]);
 
   useEffect(() => {
-    if (removedConnectionId && connectionId === removedConnectionId) {
+    if (!removedConnectionId) return;
+    sessionsRef.current.delete(removedConnectionId);
+    if (connectionId === removedConnectionId) {
+      sessionRef.current = null;
+      setSessionId(null);
+      setListing(null);
+      setPathInput("");
+      setProgress(null);
+      setPendingHostKey(null);
+      setHostKeyIssue(null);
       onClose();
-      onRemovedHandled?.();
     }
+    onRemovedHandled?.();
   }, [connectionId, onClose, onRemovedHandled, removedConnectionId]);
 
   useEffect(() => {
@@ -520,18 +613,7 @@ export default function SftpDrawer({
         <div className="sftp-connect-row">
           <select
             value={connectionId}
-            onChange={(event) => {
-              setConnectionId(event.target.value);
-              setSessionId(null);
-              setListing(null);
-              setPendingHostKey(null);
-              setHostKeyIssue(null);
-              setAutoConnectPending(false);
-              if (sessionRef.current) {
-                void api.sftpClose(sessionRef.current).catch(() => {});
-                sessionRef.current = null;
-              }
-            }}
+            onChange={(event) => activateConnection(event.target.value)}
           >
             {connections.length === 0 && (
               <option value="">请先创建连接</option>
@@ -559,7 +641,7 @@ export default function SftpDrawer({
                   : "重新连接"
                 : "连接"}
           </Button>
-          {selectedIsAccessClient && sessionId && (
+          {sessionId && (
             <Button
               size="sm"
               variant="outline"

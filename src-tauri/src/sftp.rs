@@ -1086,7 +1086,7 @@ mod tests {
         )
         .await;
 
-        let (conn, _reader) = crate::ssh::PtyConn::open(params)
+        let (conn, mut reader) = crate::ssh::PtyConn::open(params)
             .await
             .expect("open PTY first");
         let manager = SftpManager::new();
@@ -1097,6 +1097,29 @@ mod tests {
         assert_eq!(opened.listing.path, "/");
         assert!(opened.listing.entries.iter().any(|entry| entry.name == "hello.txt"));
         manager.close("sftp-after-pty").await;
+
+        // Closing the SFTP subsystem must not tear down the SSH connection
+        // still owned by the terminal.
+        conn.write(b"after-sftp-close\r").await.expect("write after SFTP close");
+        let mut output = Vec::new();
+        for _ in 0..8 {
+            match tokio::time::timeout(Duration::from_secs(2), reader.next_event()).await {
+                Ok(crate::ssh::PtyEvent::Data(bytes)) => {
+                    output.extend_from_slice(&bytes);
+                    if String::from_utf8_lossy(&output).contains("after-sftp-close") {
+                        break;
+                    }
+                }
+                Ok(crate::ssh::PtyEvent::Exit(_))
+                | Ok(crate::ssh::PtyEvent::Closed)
+                | Err(_) => break,
+            }
+        }
+        assert!(
+            String::from_utf8_lossy(&output).contains("after-sftp-close"),
+            "terminal stopped after SFTP close, got {:?}",
+            String::from_utf8_lossy(&output)
+        );
         conn.close().await;
 
         drop(server);

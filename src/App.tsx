@@ -122,6 +122,7 @@ export default function App() {
     string | null
   >(null);
   const [sftpAutoConnectRequest, setSftpAutoConnectRequest] = useState(0);
+  const [sftpOpenRequest, setSftpOpenRequest] = useState(0);
   const [removedSftpConnectionId, setRemovedSftpConnectionId] = useState<
     string | null
   >(null);
@@ -790,6 +791,7 @@ export default function App() {
       closeSidePanels();
       setRemovedSftpConnectionId(null);
       setSftpInitialConnectionId(connectionId);
+      setSftpOpenRequest((current) => current + 1);
       setSftpOpen(true);
     },
     [closeSidePanels],
@@ -816,6 +818,7 @@ export default function App() {
         setRemovedSftpConnectionId(null);
         setSftpInitialConnectionId(result.connection.id);
         setSftpAutoConnectRequest((current) => current + 1);
+        setSftpOpenRequest((current) => current + 1);
         setSftpOpen(true);
         setNotice(
           `已导入「${result.connection.alias}」，正在打开 SFTP；该 AccessClient 令牌只允许 SFTP，如需终端请从门户用 SSH 客户端重新访问。`,
@@ -1306,26 +1309,25 @@ export default function App() {
             onClose={() => setForwardOpen(false)}
           />
         </KeepMounted>
-        <KeepMounted open={sftpOpen}>
-          <SftpDrawer
-            connections={connections}
-            initialConnectionId={
-              sftpInitialConnectionId ?? activeConnection?.id ?? null
+        <SftpDrawer
+          connections={connections}
+          initialConnectionId={
+            sftpInitialConnectionId ?? activeConnection?.id ?? null
+          }
+          autoConnectRequest={sftpAutoConnectRequest}
+          openRequest={sftpOpenRequest}
+          removedConnectionId={removedSftpConnectionId}
+          onRemovedHandled={() => setRemovedSftpConnectionId(null)}
+          open={sftpOpen}
+          onClose={() => setSftpOpen(false)}
+          onOpenTerminal={(connectionId) => {
+            const connection = connectionById.get(connectionId);
+            if (connection) {
+              setSftpOpen(false);
+              openConnection(connection);
             }
-            autoConnectRequest={sftpAutoConnectRequest}
-            removedConnectionId={removedSftpConnectionId}
-            onRemovedHandled={() => setRemovedSftpConnectionId(null)}
-            open={sftpOpen}
-            onClose={() => setSftpOpen(false)}
-            onOpenTerminal={(connectionId) => {
-              const connection = connectionById.get(connectionId);
-              if (connection) {
-                setSftpOpen(false);
-                openConnection(connection);
-              }
-            }}
-          />
-        </KeepMounted>
+          }}
+        />
         <KeepMounted open={accessClientOpen}>
           <AccessClientImportDrawer
             open={accessClientOpen}
