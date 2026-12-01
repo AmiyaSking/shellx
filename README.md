@@ -213,9 +213,24 @@ cargo test
 - **SSH / SFTP 集成测试**：进程内 `russh` 服务端 + 真实 loopback SSH 连接，覆盖主机密钥首次确认、密码认证、keyboard-interactive/2FA、PTY 回显、`direct-tcpip` 转发、`exec` 输出/退出码/超时/运行中信号，以及 SFTP 目录列举、创建/重命名/递归删除与 256KiB 文件读写往返；无需 Docker 或外部 sshd
 - **MCP stdio 集成测试**：直接驱动 JSON-RPC 循环，覆盖 `initialize`、`tools/list`、授权过滤、策略拦截、审批自动拒绝与审计、真实 SSH `exec_command`、`wait=false` 后台执行、`read_output` 分页与状态轮询、`send_signal`、`close_session`、SFTP 读写/建目录/重命名/递归删除、只读与 staging 写拦截、端口转发启动/停止与非回环拦截、PTY 显式开启/回显/关闭、自定义策略授权/能力上限/工具开关/策略热刷新、`resources/*` 资源读取
 - **CI**：`.github/workflows/ci.yml` 在 Windows 上执行前端测试/构建 + `cargo test` / `cargo check`
+- **发布**：`.github/workflows/release.yml` 在 `v*` tag 或手动触发时构建 Windows 安装包与 macOS 通用 dmg，并创建草稿 Release（见下节）
 - 系统凭据存储的读写测试标记为 `#[ignore]`，需要手动运行：
   `cargo test keyring_roundtrip -- --ignored`
 - 尚未包含前端 E2E；后续可补齐
+
+### 发布（GitHub Releases）
+
+1. 同步三处版本号：`package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`（当前 `0.1.0`）。
+2. 提交并推送 `main`。
+3. 二选一触发 `.github/workflows/release.yml`：
+   - 推送与版本一致的 tag：`git tag v0.1.0 && git push origin v0.1.0`；
+   - 或在 Actions → Release → Run workflow（tag 按应用版本生成）。
+4. 工作流并行构建：
+   - Windows：`.msi`（WiX）+ NSIS `.exe`
+   - macOS：通用 `.dmg`（Intel + Apple Silicon）
+5. 构建完成后 Releases 页面会出现 **Draft**，检查附件与说明后点 Publish。
+
+未签名的构建：Windows 可能触发 SmartScreen；macOS 首次打开需「右键 → 打开」。需要正式签名时，在仓库 Secrets 配置 Apple 证书与公证变量（`APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`、`APPLE_ID`、`APPLE_PASSWORD`、`APPLE_TEAM_ID`）以及 Windows 代码签名证书，并在 workflow 中补充对应步骤；当前 workflow 未包含签名。Linux 打包未纳入发布流程。
 
 ### 数据位置
 
