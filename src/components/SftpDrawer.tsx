@@ -447,6 +447,14 @@ export default function SftpDrawer({
         )
       : null;
 
+  const selectedConnection = connections.find(
+    (connection) => connection.id === connectionId,
+  );
+  const terminalUnavailable = Boolean(
+    selectedConnection?.tags.includes("accessclient:sftp") &&
+      !selectedConnection.tags.includes("accessclient:terminal"),
+  );
+
   return (
     <DrawerShell
       open={open}
@@ -498,7 +506,7 @@ export default function SftpDrawer({
           >
             {connecting ? "连接中…" : sessionId ? "重新连接" : "连接"}
           </Button>
-          {onOpenTerminal && sessionId && (
+          {onOpenTerminal && sessionId && !terminalUnavailable && (
             <Button
               size="sm"
               variant="outline"
@@ -511,6 +519,13 @@ export default function SftpDrawer({
             <span className="mini-badge mcp-standard_controlled">已连接</span>
           )}
         </div>
+
+        {terminalUnavailable && (
+          <div className="muted small">
+            该 AccessClient 令牌只允许 SFTP；如需终端，请从齐治门户用 SSH
+            客户端重新访问。
+          </div>
+        )}
 
         {error && (
           <div className="form-error">

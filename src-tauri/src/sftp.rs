@@ -115,8 +115,21 @@ impl SftpManager {
         connection_id: String,
         params: ConnectParams,
     ) -> Result<SftpOpened, PtyOpenError> {
+        self.open_structured_with_capability(session_id, connection_id, params, true)
+            .await
+    }
+
+    /// Open SFTP with an explicit shell capability. QiZhi SFTP tokens must
+    /// pass `false`, so a later terminal attempt cannot reuse that session.
+    pub async fn open_structured_with_capability(
+        &self,
+        session_id: String,
+        connection_id: String,
+        params: ConnectParams,
+        allow_shell: bool,
+    ) -> Result<SftpOpened, PtyOpenError> {
         let entry = on_runtime_structured(async move {
-            let ssh = match tokio::time::timeout(
+            let mut ssh = match tokio::time::timeout(
                 Duration::from_secs(20),
                 ssh::connect_authenticated(&params),
             )
@@ -128,6 +141,7 @@ impl SftpManager {
                     return Err(PtyOpenError::other("连接 SSH 服务器超时"));
                 }
             };
+            ssh.allow_shell = allow_shell;
             open_channel(Arc::new(ssh), connection_id).await
         })
         .await?;
@@ -180,6 +194,21 @@ impl SftpManager {
             .ok()?
             .values()
             .find(|entry| entry.connection_id == connection_id)
+            .map(|entry| entry.shared.clone())
+    }
+
+    /// An SFTP session for this connection whose token also permits a shell.
+    pub fn shell_shared_for_connection(
+        &self,
+        connection_id: &str,
+    ) -> Option<Arc<AuthenticatedSession>> {
+        self.sessions
+            .lock()
+            .ok()?
+            .values()
+            .find(|entry| {
+                entry.connection_id == connection_id && entry.shared.allow_shell
+            })
             .map(|entry| entry.shared.clone())
     }
 
@@ -995,6 +1024,41 @@ mod tests {
                         .collect::<Vec<_>>()
                 )
             })
+    }
+
+    #[tokio::test]
+    async fn sftp_token_can_be_marked_shell_incapable() {
+        let (dir, root) = seed_root();
+        let server =
+            start_sftp_test_server(TestAuthMode::Password("secret".into()), root.clone())
+                .await;
+        let (known_dir, known_hosts) = temp_known_hosts();
+        let params = trusted_params(
+            &server,
+            &known_hosts,
+            Credential::Password("secret".into()),
+        )
+        .await;
+        let manager = SftpManager::new();
+        manager
+            .open_structured_with_capability(
+                "sftp-only".into(),
+                "conn-1".into(),
+                params,
+                false,
+            )
+            .await
+            .expect("open SFTP-only session");
+        let shared = manager
+            .shared_for_connection("conn-1")
+            .expect("shared session");
+        assert!(!shared.allow_shell);
+        assert!(manager.shell_shared_for_connection("conn-1").is_none());
+        manager.close("sftp-only").await;
+
+        drop(server);
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&known_dir).ok();
     }
 
     #[tokio::test]

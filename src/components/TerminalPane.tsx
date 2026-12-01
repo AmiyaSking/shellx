@@ -678,6 +678,17 @@ export default function TerminalPane({
           term.writeln("\x1b[33m[连接已取消]\x1b[0m");
           return;
         }
+        if (
+          isPtyOpenError(err) &&
+          (err.kind === "accessclient_token_used" ||
+            err.kind === "accessclient_terminal_unavailable")
+        ) {
+          stopAutoReconnect(true);
+          setStatus("error");
+          setErrorText(err.message);
+          term.writeln(`\x1b[31m✖ ${err.message}\x1b[0m`);
+          return;
+        }
         if (isPtyOpenError(err) && err.kind === "host_key_unknown" && err.hostKey) {
           stopAutoReconnect(true);
           setStatus("idle");

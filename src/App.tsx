@@ -808,7 +808,7 @@ export default function App() {
         setSftpAutoConnectRequest((current) => current + 1);
         setSftpOpen(true);
         setNotice(
-          `已导入「${result.connection.alias}」，正在打开 SFTP；可点「打开终端」复用同一 SSH 会话。`,
+          `已导入「${result.connection.alias}」，正在打开 SFTP；该 AccessClient 令牌只允许 SFTP，如需终端请从门户用 SSH 客户端重新访问。`,
         );
       } else {
         openConnection(result.connection);

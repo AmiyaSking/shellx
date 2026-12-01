@@ -375,7 +375,12 @@ export interface HostKeyPrompt {
 
 /** Structured rejection from `pty_open` / `sftp_open`, so the UI can show a fingerprint dialog. */
 export interface PtyOpenError {
-  kind: "host_key_unknown" | "host_key_changed" | "other";
+  kind:
+    | "host_key_unknown"
+    | "host_key_changed"
+    | "accessclient_token_used"
+    | "accessclient_terminal_unavailable"
+    | "other";
   message: string;
   hostKey?: HostKeyPrompt | null;
 }

@@ -257,6 +257,21 @@ pub async fn pty_open(
     request_id: String,
     trusted_host_keys: Option<Vec<HostKeyTrust>>,
 ) -> Result<PtyOpened, PtyOpenError> {
+    let sftp_only = state
+        .is_accessclient_sftp_only(&connection_id)
+        .map_err(open_error)?;
+    let pty_shared = pty.shared_for_connection(&connection_id);
+    let sftp_shared = sftp.shell_shared_for_connection(&connection_id);
+    let shared = pty_shared.or(sftp_shared);
+    if shared.is_none() {
+        if sftp_only {
+            return Err(PtyOpenError::accessclient_terminal_unavailable());
+        }
+        if state.accessclient_token_used(&connection_id) {
+            return Err(PtyOpenError::accessclient_token_used());
+        }
+    }
+
     let (alias, mut params) = state
         .pty_params(
             &connection_id,
@@ -274,7 +289,6 @@ pub async fn pty_open(
         connection_alias: alias.clone(),
     };
 
-    let shared = sftp.shared_for_connection(&connection_id);
     let result = match shared {
         Some(shared) => {
             pty.open_with_shared(
@@ -293,6 +307,7 @@ pub async fn pty_open(
 
     match result {
         Ok(host_key) => {
+            state.mark_accessclient_used(&connection_id);
             state.record_pty_event(
                 Some(&connection_id),
                 format!(
@@ -558,10 +573,19 @@ pub async fn sftp_open(
     trusted_host_keys: Option<Vec<HostKeyTrust>>,
 ) -> Result<SftpOpened, PtyOpenError> {
     let session_id = Uuid::new_v4().to_string();
-    let opened = if let Some(shared) = pty.shared_for_connection(&connection_id) {
+    let shared = pty
+        .shared_for_connection(&connection_id)
+        .or_else(|| sftp.shared_for_connection(&connection_id));
+    let opened = if let Some(shared) = shared {
         sftp.open_shared_structured(session_id, connection_id.clone(), shared)
             .await?
     } else {
+        if state.accessclient_token_used(&connection_id) {
+            return Err(PtyOpenError::accessclient_token_used());
+        }
+        let allow_shell = !state
+            .is_accessclient_sftp_only(&connection_id)
+            .map_err(open_error)?;
         let mut params = state
             .sftp_params_with_trust(
                 &connection_id,
@@ -569,9 +593,15 @@ pub async fn sftp_open(
             )
             .map_err(open_error)?;
         params.auth_prompter = Some(broker.prompter(app));
-        sftp.open_structured(session_id, connection_id.clone(), params)
-            .await?
+        sftp.open_structured_with_capability(
+            session_id,
+            connection_id.clone(),
+            params,
+            allow_shell,
+        )
+        .await?
     };
+    state.mark_accessclient_used(&connection_id);
     state.record_pty_event(Some(&connection_id), "SFTP 会话已打开");
     Ok(opened)
 }

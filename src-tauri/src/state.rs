@@ -83,6 +83,9 @@ pub struct AppState {
     approvals: Mutex<HashMap<String, PendingApproval>>,
     running: Arc<Mutex<HashMap<String, RunningCommand>>>,
     starting: Arc<Mutex<HashSet<String>>>,
+    /// AccessClient connections whose one-time token has authenticated once.
+    /// A reconnect needs a fresh portal link, not another auth prompt.
+    accessclient_used: Mutex<HashSet<String>>,
     /// Versioned MCP access policy shared by the GUI and the stdio process.
     mcp_policy: Mutex<McpPolicy>,
     vault: SecretVault,
@@ -94,6 +97,10 @@ pub struct AppState {
 
 fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, String> {
     mutex.lock().map_err(|_| "内部状态锁不可用".to_string())
+}
+
+fn is_accessclient(connection: &Connection) -> bool {
+    connection.tags.iter().any(|tag| tag == "accessclient")
 }
 
 impl AppState {
@@ -113,6 +120,15 @@ impl AppState {
         };
         let redaction_path = data_dir.join("redaction.json");
         let redaction_patterns = redaction::load_custom(&redaction_path);
+        // A persisted AccessClient token is virtually always expired after a
+        // restart; mark it used so a reconnect asks for a fresh portal link
+        // instead of opening an auth prompt.
+        let accessclient_used = connections
+            .list()
+            .into_iter()
+            .filter(|connection| is_accessclient(connection))
+            .map(|connection| connection.id)
+            .collect();
         let state = Self {
             data_dir: data_dir.clone(),
             connections: Mutex::new(connections),
@@ -121,6 +137,7 @@ impl AppState {
             approvals: Mutex::new(HashMap::new()),
             running: Arc::new(Mutex::new(HashMap::new())),
             starting: Arc::new(Mutex::new(HashSet::new())),
+            accessclient_used: Mutex::new(accessclient_used),
             mcp_policy: Mutex::new(policy),
             vault: SecretVault::new(),
             audit: Arc::new(AuditLogger::new(&data_dir)),
@@ -275,32 +292,43 @@ impl AppState {
             });
 
         let input = match existing {
-            Some(connection) => ConnectionInput {
-                id: Some(connection.id),
-                alias: connection.alias,
-                host: parsed.host.clone(),
-                port: parsed.port,
-                username: parsed.username.clone(),
-                group: connection.group,
-                tags: connection.tags,
-                environment: connection.environment,
-                auth: AuthMethod {
-                    kind: AuthKind::Password,
-                    secret_ref: None,
-                    private_key_path: None,
-                },
-                mcp_access: connection.mcp_access,
-                mcp_pty_enabled: connection.mcp_pty_enabled,
-                jump_host: connection.jump_host,
-                remark: remark.clone(),
-                term: connection.term,
-                encoding: connection.encoding,
-                startup_command: connection.startup_command,
-                legacy_algorithms: connection.legacy_algorithms,
-                forward_agent: connection.forward_agent,
-                password: Some(parsed.password.clone()),
-                passphrase: None,
-            },
+            Some(connection) => {
+                let mut tags: Vec<String> = connection
+                    .tags
+                    .into_iter()
+                    .filter(|tag| {
+                        tag != "accessclient" && !tag.starts_with("accessclient:")
+                    })
+                    .collect();
+                tags.push("accessclient".to_string());
+                tags.push(format!("accessclient:{}", parsed.app.as_str()));
+                ConnectionInput {
+                    id: Some(connection.id),
+                    alias: connection.alias,
+                    host: parsed.host.clone(),
+                    port: parsed.port,
+                    username: parsed.username.clone(),
+                    group: connection.group,
+                    tags,
+                    environment: connection.environment,
+                    auth: AuthMethod {
+                        kind: AuthKind::Password,
+                        secret_ref: None,
+                        private_key_path: None,
+                    },
+                    mcp_access: connection.mcp_access,
+                    mcp_pty_enabled: connection.mcp_pty_enabled,
+                    jump_host: connection.jump_host,
+                    remark: remark.clone(),
+                    term: connection.term,
+                    encoding: connection.encoding,
+                    startup_command: connection.startup_command,
+                    legacy_algorithms: connection.legacy_algorithms,
+                    forward_agent: connection.forward_agent,
+                    password: Some(parsed.password.clone()),
+                    passphrase: None,
+                }
+            }
             None => {
                 let alias = lock(&self.connections)?.unique_alias(&parsed.alias);
                 ConnectionInput {
@@ -336,6 +364,7 @@ impl AppState {
         };
 
         let connection = self.save_connection(input)?;
+        self.clear_accessclient_used(&connection.id);
         self.record_pty_event(
             Some(&connection.id),
             format!(
@@ -347,6 +376,57 @@ impl AppState {
             connection,
             app: parsed.app,
         })
+    }
+
+    /// QiZhi SFTP tokens reject shell channels; the UI hides the terminal
+    /// action for these connections and the backend refuses the attempt.
+    pub fn is_accessclient_sftp_only(&self, id: &str) -> Result<bool, String> {
+        let connection = self.get_connection(id)?;
+        if !is_accessclient(&connection) {
+            return Ok(false);
+        }
+        let has_sftp = connection
+            .tags
+            .iter()
+            .any(|tag| tag == "accessclient:sftp");
+        let has_terminal = connection
+            .tags
+            .iter()
+            .any(|tag| tag == "accessclient:terminal");
+        Ok(has_sftp && !has_terminal)
+    }
+
+    /// Whether this AccessClient connection's one-time token was already
+    /// accepted. Reconnecting then needs a fresh portal link.
+    pub fn accessclient_token_used(&self, id: &str) -> bool {
+        let Ok(connection) = self.get_connection(id) else {
+            return false;
+        };
+        if !is_accessclient(&connection) {
+            return false;
+        }
+        self.accessclient_used
+            .lock()
+            .map(|used| used.contains(id))
+            .unwrap_or(false)
+    }
+
+    pub fn mark_accessclient_used(&self, id: &str) {
+        let Ok(connection) = self.get_connection(id) else {
+            return;
+        };
+        if !is_accessclient(&connection) {
+            return;
+        }
+        if let Ok(mut used) = self.accessclient_used.lock() {
+            used.insert(id.to_string());
+        }
+    }
+
+    pub fn clear_accessclient_used(&self, id: &str) {
+        if let Ok(mut used) = self.accessclient_used.lock() {
+            used.remove(id);
+        }
     }
 
     pub fn delete_connection(&self, id: &str) -> Result<(), String> {

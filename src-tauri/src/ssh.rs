@@ -603,6 +603,8 @@ pub struct PtyReader {
 pub struct AuthenticatedSession {
     pub handle: client::Handle<HostKeyHandler>,
     pub host_key: HostKey,
+    /// QiZhi SFTP tokens reject shell channels; false keeps terminals off it.
+    pub allow_shell: bool,
     /// Kept alive for as long as this session is shared; never read directly.
     pub _jump_handle: Option<client::Handle<HostKeyHandler>>,
 }
@@ -874,6 +876,7 @@ pub async fn connect_authenticated(
     Ok(AuthenticatedSession {
         handle: session,
         host_key,
+        allow_shell: true,
         _jump_handle: jump_session,
     })
 }
@@ -891,6 +894,11 @@ impl PtyConn {
         shared: Arc<AuthenticatedSession>,
         params: ConnectParams,
     ) -> Result<(PtyConn, PtyReader), SshError> {
+        if !shared.allow_shell {
+            return Err(SshError::Channel(
+                "该 AccessClient 令牌不允许终端".to_string(),
+            ));
+        }
         let channel = shared
             .handle
             .channel_open_session()

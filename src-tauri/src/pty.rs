@@ -235,7 +235,8 @@ pub struct HostKeyPrompt {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PtyOpenError {
-    /// `host_key_unknown`, `host_key_changed` or `other`.
+    /// `host_key_unknown`, `host_key_changed`, `accessclient_token_used`,
+    /// `accessclient_terminal_unavailable` or `other`.
     pub kind: String,
     pub message: String,
     pub host_key: Option<HostKeyPrompt>,
@@ -249,6 +250,28 @@ impl PtyOpenError {
         Self {
             kind: "other".into(),
             message: message.into(),
+            host_key: None,
+        }
+    }
+
+    /// The AccessClient one-time token has already authenticated once.
+    pub fn accessclient_token_used() -> Self {
+        Self {
+            kind: "accessclient_token_used".into(),
+            message:
+                "AccessClient 一次性口令已使用，请从齐治门户重新点击访问导入新链接"
+                    .into(),
+            host_key: None,
+        }
+    }
+
+    /// A QiZhi SFTP token is not allowed to open a shell channel.
+    pub fn accessclient_terminal_unavailable() -> Self {
+        Self {
+            kind: "accessclient_terminal_unavailable".into(),
+            message:
+                "该 AccessClient 令牌只允许 SFTP，齐治网关不允许终端；请从门户用 SSH 客户端重新访问"
+                    .into(),
             host_key: None,
         }
     }
