@@ -5,6 +5,8 @@
  * helpers so the stored form and the compared form can never drift.
  */
 
+import { isMac } from "./platform";
+
 export const SHORTCUT_ACTIONS = [
   "palette",
   "toggleExplorer",
@@ -16,7 +18,12 @@ export const SHORTCUT_ACTIONS = [
 
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 
-export const DEFAULT_SHORTCUTS: Record<ShortcutAction, string> = {
+/**
+ * Defaults per platform. macOS users expect `Cmd` for app-level actions, so
+ * the same actions bind to `meta+shift+*` there. Windows (and Linux) keep the
+ * original `ctrl+shift+*` set.
+ */
+const WINDOWS_DEFAULT_SHORTCUTS: Record<ShortcutAction, string> = {
   palette: "ctrl+shift+p",
   toggleExplorer: "ctrl+shift+b",
   duplicateTab: "ctrl+shift+t",
@@ -24,6 +31,29 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutAction, string> = {
   splitRow: "ctrl+shift+d",
   splitColumn: "ctrl+shift+e",
 };
+
+const MAC_DEFAULT_SHORTCUTS: Record<ShortcutAction, string> = {
+  palette: "meta+shift+p",
+  toggleExplorer: "meta+shift+b",
+  duplicateTab: "meta+shift+t",
+  closePane: "meta+shift+w",
+  splitRow: "meta+shift+d",
+  splitColumn: "meta+shift+e",
+};
+
+/**
+ * Built-in defaults for this platform. Read lazily rather than as a frozen
+ * constant so `setMacOverride` in tests (and the platform at import time)
+ * agree; callers that need a stable snapshot already copy the object.
+ */
+export function defaultShortcuts(): Record<ShortcutAction, string> {
+  return { ...(isMac() ? MAC_DEFAULT_SHORTCUTS : WINDOWS_DEFAULT_SHORTCUTS) };
+}
+
+/** Tuple form for equality checks ("is this combo still the default?"). */
+export function defaultShortcut(action: ShortcutAction): string {
+  return (isMac() ? MAC_DEFAULT_SHORTCUTS : WINDOWS_DEFAULT_SHORTCUTS)[action];
+}
 
 export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   palette: "命令面板",
@@ -34,13 +64,47 @@ export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   splitColumn: "左右分屏",
 };
 
-/** Terminal-internal shortcuts keep their fixed bindings. */
+/** Terminal-internal shortcuts keep their fixed bindings, on both platforms.
+ *
+ * The terminal binds `mod = ctrl || meta` for each of these (see
+ * `TerminalPane.attachCustomKeyEventHandler`), so the meta variants must be
+ * reserved too — otherwise a user could bind a global shortcut to `Cmd+Shift+C`
+ * that silently fights the terminal's copy. */
 export const RESERVED_SHORTCUTS: Record<string, true> = {
   "ctrl+shift+f": true,
+  "meta+shift+f": true,
   "ctrl+shift+=": true,
+  "meta+shift+=": true,
   "ctrl+shift+-": true,
+  "meta+shift+-": true,
+  "ctrl+shift+c": true,
+  "meta+shift+c": true,
+  "ctrl+shift+v": true,
+  "meta+shift+v": true,
   "ctrl+tab": true,
+  "meta+tab": true,
 };
+
+/**
+ * Combos the OS (macOS) claims before the webview sees them, so a binding that
+ * looks valid would never fire. Only applied on macOS; Windows users may bind
+ * Ctrl+W, Ctrl+Q, etc. freely.
+ */
+const MAC_SYSTEM_SHORTCUTS: Record<string, true> = {
+  "meta+q": true,
+  "meta+w": true,
+  "meta+h": true,
+  "meta+m": true,
+  "meta+,": true,
+  "meta+tab": true,
+  "meta+space": true,
+  "meta+ctrl+f": true,
+};
+
+/** True when a combo is already taken by the terminal or the platform. */
+export function isCombinationTaken(combo: string): boolean {
+  return RESERVED_SHORTCUTS[combo] || (isMac() && MAC_SYSTEM_SHORTCUTS[combo]);
+}
 
 const MODIFIER_KEYS: Record<string, true> = {
   control: true,

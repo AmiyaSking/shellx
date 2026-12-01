@@ -187,6 +187,34 @@ pub fn resolve(app: &AppHandle, guard: &CloseGuard, action: &str) -> Result<(), 
     }
 }
 
+/// Event id of the "Preferences…" menu item; the frontend opens settings.
+pub const ACTION_PREFERENCES: &str = "menu:preferences";
+
+/// Routes application-menu selections. Defined next to the tray so both menu
+/// surfaces share one handler; items handled natively (About, Quit, Cut/Copy/
+/// Paste, Minimize, …) never reach here.
+pub fn on_menu_event(app: &AppHandle, id: &str) {
+    match id {
+        ACTION_PREFERENCES => {
+            show_main(app);
+            let _ = app.emit("app:open-settings", ());
+        }
+        "new_tab" => {
+            show_main(app);
+            let _ = app.emit("app:new-tab", ());
+        }
+        "close_tab" => {
+            let _ = app.emit("app:close-tab", ());
+        }
+        "toggle_tray" => {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.hide();
+            }
+        }
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{CloseBehavior, CloseGuard};
@@ -216,3 +244,4 @@ mod tests {
         assert_eq!(guard.behavior(), CloseBehavior::Exit, "bad input keeps the old policy");
     }
 }
+

@@ -1,6 +1,8 @@
+import { useCallback, useEffect, useState } from "react";
 import { DEFAULT_THEME, isThemeId, type ThemeId } from "./theme";
 import {
-  DEFAULT_SHORTCUTS,
+  defaultShortcuts,
+  defaultShortcut,
   isShortcutCombo,
   SHORTCUT_ACTIONS,
   type ShortcutAction,
@@ -43,20 +45,27 @@ export function isCloseBehavior(value: unknown): value is CloseBehavior {
   return CLOSE_BEHAVIORS.some((behavior) => behavior === value);
 }
 
-export const DEFAULT_SETTINGS: AppSettings = {
-  theme: DEFAULT_THEME,
-  closeBehavior: "ask",
-  startMinimized: false,
-  fontSize: 13,
-  scrollback: 5000,
-  cursorBlink: true,
-  pasteWarning: true,
-  copyOnSelect: false,
-  restoreWorkspace: false,
-  sessionLogging: false,
-  auditRetentionDays: 0,
-  shortcuts: { ...DEFAULT_SHORTCUTS },
-};
+/**
+ * Default settings for this platform. Built lazily so the shortcut defaults
+ * follow `isMac()` at call time rather than at module-load time (which would
+ * freeze whichever platform jsdom loaded under).
+ */
+export function defaultSettings(): AppSettings {
+  return {
+    theme: DEFAULT_THEME,
+    closeBehavior: "ask",
+    startMinimized: false,
+    fontSize: 13,
+    scrollback: 5000,
+    cursorBlink: true,
+    pasteWarning: true,
+    copyOnSelect: false,
+    restoreWorkspace: false,
+    sessionLogging: false,
+    auditRetentionDays: 0,
+    shortcuts: defaultShortcuts(),
+  };
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -64,51 +73,51 @@ function clamp(value: number, min: number, max: number): number {
 
 function normalize(input: Partial<AppSettings> | null | undefined): AppSettings {
   return {
-    theme: isThemeId(input?.theme) ? input.theme : DEFAULT_SETTINGS.theme,
+    theme: isThemeId(input?.theme) ? input.theme : defaultSettings().theme,
     closeBehavior: isCloseBehavior(input?.closeBehavior)
       ? input.closeBehavior
-      : DEFAULT_SETTINGS.closeBehavior,
+      : defaultSettings().closeBehavior,
     startMinimized:
       typeof input?.startMinimized === "boolean"
         ? input.startMinimized
-        : DEFAULT_SETTINGS.startMinimized,
+        : defaultSettings().startMinimized,
     fontSize: clamp(
-      Number.isFinite(input?.fontSize) ? Number(input?.fontSize) : DEFAULT_SETTINGS.fontSize,
+      Number.isFinite(input?.fontSize) ? Number(input?.fontSize) : defaultSettings().fontSize,
       10,
       24,
     ),
     scrollback: clamp(
       Number.isFinite(input?.scrollback)
         ? Number(input?.scrollback)
-        : DEFAULT_SETTINGS.scrollback,
+        : defaultSettings().scrollback,
       1000,
       100000,
     ),
     cursorBlink:
       typeof input?.cursorBlink === "boolean"
         ? input.cursorBlink
-        : DEFAULT_SETTINGS.cursorBlink,
+        : defaultSettings().cursorBlink,
     pasteWarning:
       typeof input?.pasteWarning === "boolean"
         ? input.pasteWarning
-        : DEFAULT_SETTINGS.pasteWarning,
+        : defaultSettings().pasteWarning,
     copyOnSelect:
       typeof input?.copyOnSelect === "boolean"
         ? input.copyOnSelect
-        : DEFAULT_SETTINGS.copyOnSelect,
+        : defaultSettings().copyOnSelect,
     restoreWorkspace:
       typeof input?.restoreWorkspace === "boolean"
         ? input.restoreWorkspace
-        : DEFAULT_SETTINGS.restoreWorkspace,
+        : defaultSettings().restoreWorkspace,
     sessionLogging:
       typeof input?.sessionLogging === "boolean"
         ? input.sessionLogging
-        : DEFAULT_SETTINGS.sessionLogging,
+        : defaultSettings().sessionLogging,
     auditRetentionDays: Math.round(
       clamp(
         Number.isFinite(input?.auditRetentionDays)
           ? Number(input?.auditRetentionDays)
-          : DEFAULT_SETTINGS.auditRetentionDays,
+          : defaultSettings().auditRetentionDays,
         0,
         3650,
       ),
@@ -134,7 +143,7 @@ function normalizeShortcuts(
         ? ""
         : typeof raw === "string" && isShortcutCombo(raw)
           ? raw
-          : DEFAULT_SHORTCUTS[action];
+          : defaultShortcut(action);
     if (candidate === "" || !used.has(candidate)) {
       result[action] = candidate;
       if (candidate) used.add(candidate);
@@ -156,13 +165,38 @@ export function loadSettings(): AppSettings {
     if (legacyRaw !== null) {
       const legacyFont = Number(legacyRaw);
       if (Number.isFinite(legacyFont)) {
-        return normalize({ ...DEFAULT_SETTINGS, fontSize: legacyFont });
+        return normalize({ ...defaultSettings(), fontSize: legacyFont });
       }
     }
   } catch {
     // Corrupt or unavailable storage: use defaults.
   }
-  return { ...DEFAULT_SETTINGS };
+  return defaultSettings();
+}
+
+/**
+ * Subscribes a component to settings changes so hint labels and other derived
+ * UI follow edits live. Returns the current snapshot plus the unsubscribe.
+ */
+export function useSettings(): {
+  settings: AppSettings;
+  shortcut: (action: ShortcutAction) => string;
+} {
+  const [settings, setSettingsState] = useState<AppSettings>(() =>
+    loadSettings(),
+  );
+  useEffect(() => {
+    const handler = (event: Event) => {
+      setSettingsState((event as CustomEvent<AppSettings>).detail);
+    };
+    window.addEventListener(SETTINGS_EVENT, handler);
+    return () => window.removeEventListener(SETTINGS_EVENT, handler);
+  }, []);
+  const shortcut = useCallback(
+    (action: ShortcutAction) => settings.shortcuts[action] ?? "",
+    [settings],
+  );
+  return { settings, shortcut };
 }
 
 export function saveSettings(settings: AppSettings): void {

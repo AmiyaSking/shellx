@@ -32,6 +32,8 @@ import {
   MCP_ACCESS_LABELS,
   type Connection,
 } from "@/lib/types";
+import { formatCombo } from "@/lib/hotkeys";
+import { useSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { ENV_BADGE, ENV_DOT } from "./env";
 
@@ -96,6 +98,7 @@ export default function ConnectionExplorer({
   onExport,
   onCollapse,
 }: Props) {
+  const { shortcut } = useSettings();
   const [query, setQuery] = useState("");
 
   const groups = useMemo(() => {
@@ -337,7 +340,7 @@ export default function ConnectionExplorer({
             <PanelLeftClose className="size-3.5" />
             收起连接面板
             <kbd className="ml-auto rounded border border-border bg-accent px-1 py-px font-mono text-[9px] text-muted-foreground/80">
-              Ctrl+Shift+B
+              {formatCombo(shortcut("toggleExplorer"))}
             </kbd>
           </Button>
         </div>

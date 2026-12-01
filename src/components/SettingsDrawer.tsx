@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import {
   comboFromEvent,
-  DEFAULT_SHORTCUTS,
+  defaultShortcut,
+  defaultShortcuts,
   formatCombo,
+  isCombinationTaken,
   isShortcutCombo,
   RESERVED_SHORTCUTS,
   SHORTCUT_ACTIONS,
@@ -11,7 +13,7 @@ import {
   type ShortcutAction,
 } from "../lib/hotkeys";
 import {
-  DEFAULT_SETTINGS,
+  defaultSettings,
   loadSettings,
   saveSettings,
   SETTINGS_EVENT,
@@ -112,8 +114,12 @@ export default function SettingsDrawer({ open, onClose }: Props) {
         setShortcutError("请按下包含 Ctrl / Alt / Cmd 的组合键（不能只用 Shift）");
         return;
       }
-      if (RESERVED_SHORTCUTS[combo]) {
-        setShortcutError(`「${formatCombo(combo)}」被终端保留，请换一个组合`);
+      if (isCombinationTaken(combo)) {
+        setShortcutError(
+          RESERVED_SHORTCUTS[combo]
+            ? `「${formatCombo(combo)}」被终端保留，请换一个组合`
+            : `「${formatCombo(combo)}」是 macOS 系统快捷键，无法绑定`,
+        );
         return;
       }
       const conflict = SHORTCUT_ACTIONS.find(
@@ -140,7 +146,7 @@ export default function SettingsDrawer({ open, onClose }: Props) {
   }, [recordingShortcut, settings]);
 
   const resetShortcuts = () => {
-    const next = { ...settings, shortcuts: { ...DEFAULT_SHORTCUTS } };
+    const next = { ...settings, shortcuts: defaultShortcuts() };
     setSettings(next);
     saveSettings(next);
     setRecordingShortcut(null);
@@ -448,7 +454,7 @@ export default function SettingsDrawer({ open, onClose }: Props) {
                   <span className="settings-copy">
                     <strong>{SHORTCUT_LABELS[action]}</strong>
                     <span className="muted small">
-                      {combo === DEFAULT_SHORTCUTS[action]
+                      {combo === defaultShortcut(action)
                         ? "默认"
                         : combo
                           ? "自定义"
@@ -551,8 +557,8 @@ export default function SettingsDrawer({ open, onClose }: Props) {
               variant="outline"
               size="sm"
               onClick={() => {
-                setSettings(DEFAULT_SETTINGS);
-                saveSettings(DEFAULT_SETTINGS);
+                setSettings(defaultSettings());
+                saveSettings(defaultSettings());
               }}
             >
               恢复默认

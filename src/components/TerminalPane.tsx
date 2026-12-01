@@ -24,11 +24,14 @@ import {
 } from "lucide-react";
 import { api, isTauri } from "../lib/api";
 import { readClipboardText, writeClipboardText } from "../lib/clipboard";
+import { formatCombo } from "../lib/hotkeys";
+import { isMac } from "../lib/platform";
 import {
-  DEFAULT_SETTINGS,
+  defaultSettings,
   loadSettings,
   saveSettings,
   SETTINGS_EVENT,
+  useSettings,
   type AppSettings,
 } from "../lib/settings";
 import { terminalTheme } from "../lib/theme";
@@ -190,6 +193,8 @@ export default function TerminalPane({
     null,
   );
   const [hasSelection, setHasSelection] = useState(false);
+  // Pane-header tooltips name the current bindings, which differ on macOS.
+  const { shortcut } = useSettings();
 
   const [agentMode, setAgentMode] = useState(false);
   const [approval, setApproval] = useState<ApprovalRequest | null>(null);
@@ -747,6 +752,7 @@ export default function TerminalPane({
       if (event.type !== "keydown") return true;
       const key = event.key.toLowerCase();
       const mod = event.ctrlKey || event.metaKey;
+      const mac = isMac();
 
       if (mod && event.shiftKey && key === "f") {
         event.preventDefault();
@@ -755,29 +761,43 @@ export default function TerminalPane({
       }
       if (mod && event.shiftKey && (key === "+" || key === "=")) {
         event.preventDefault();
-        applyFontSize((term.options.fontSize ?? DEFAULT_SETTINGS.fontSize) + 1);
+        applyFontSize((term.options.fontSize ?? defaultSettings().fontSize) + 1);
         return false;
       }
       if (mod && event.shiftKey && key === "-") {
         event.preventDefault();
-        applyFontSize((term.options.fontSize ?? DEFAULT_SETTINGS.fontSize) - 1);
+        applyFontSize((term.options.fontSize ?? defaultSettings().fontSize) - 1);
         return false;
       }
       if (mod && event.shiftKey && key === "0") {
         event.preventDefault();
-        applyFontSize(DEFAULT_SETTINGS.fontSize);
+        applyFontSize(defaultSettings().fontSize);
         return false;
       }
 
-      if (mod && event.shiftKey && key === "c") {
+      // Copy/paste. macOS terminals use plain Cmd+C / Cmd+V, while the
+      // Windows convention is Ctrl+Shift+C / Ctrl+Shift+V (plain Ctrl+C must
+      // reach the remote shell as an interrupt). macOS users expect plain
+      // Cmd+C / Cmd+V, so both forms are accepted there.
+      const copyKey =
+        (mod && event.shiftKey && key === "c") ||
+        (mac && event.metaKey && !event.shiftKey && !event.altKey && key === "c");
+      const pasteKey =
+        (mod && event.shiftKey && key === "v") ||
+        (mac && event.metaKey && !event.shiftKey && !event.altKey && key === "v");
+
+      if (copyKey) {
         const selection = term.getSelection();
         if (selection) {
+          // Stop xterm from also sending the keystroke as input.
+          event.preventDefault();
           void writeClipboardText(selection);
           return false;
         }
         return true;
       }
-      if (mod && event.shiftKey && key === "v") {
+      if (pasteKey) {
+        event.preventDefault();
         void readClipboardText().then((text) => requestPasteRef.current(text));
         return false;
       }
@@ -1034,7 +1054,7 @@ export default function TerminalPane({
             type="button"
             variant="ghost"
             size="icon-xs"
-            title="搜索终端输出（Ctrl+Shift+F）"
+            title={`搜索终端输出（${formatCombo("ctrl+shift+f")}）`}
             aria-label="搜索终端输出"
             onClick={() => setSearchOpen(true)}
             className="text-muted-foreground hover:text-foreground"
@@ -1047,7 +1067,7 @@ export default function TerminalPane({
               variant="ghost"
               size="icon-xs"
               disabled={!canSplit}
-              title="左右分屏（Ctrl+Shift+D）"
+              title={`左右分屏（${formatCombo(shortcut("splitColumn"))}）`}
               aria-label="左右分屏"
               onClick={onSplitRow}
               className="text-muted-foreground hover:text-foreground"
@@ -1061,7 +1081,7 @@ export default function TerminalPane({
               variant="ghost"
               size="icon-xs"
               disabled={!canSplit}
-              title="上下分屏（Ctrl+Shift+E）"
+              title={`上下分屏（${formatCombo(shortcut("splitRow"))}）`}
               aria-label="上下分屏"
               onClick={onSplitColumn}
               className="text-muted-foreground hover:text-foreground"
@@ -1074,7 +1094,7 @@ export default function TerminalPane({
               type="button"
               variant="ghost"
               size="icon-xs"
-              title="关闭窗格（Ctrl+Shift+W）"
+              title={`关闭窗格（${formatCombo(shortcut("closePane"))}）`}
               aria-label="关闭窗格"
               onClick={onClosePane}
               className="text-muted-foreground hover:text-foreground"

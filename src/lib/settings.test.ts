@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setMacOverride } from "./platform";
 import {
-  DEFAULT_SETTINGS,
+  defaultSettings,
   loadSettings,
   saveSettings,
   SETTINGS_EVENT,
@@ -11,14 +12,18 @@ describe("settings", () => {
     window.localStorage.clear();
   });
 
+  afterEach(() => {
+    setMacOverride(null);
+  });
+
   it("returns defaults when storage is empty", () => {
-    expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
+    expect(loadSettings()).toEqual(defaultSettings());
     expect(loadSettings().fontSize).toBe(13);
     expect(loadSettings().theme).toBe("midnight");
   });
 
   it("persists the selected theme", () => {
-    saveSettings({ ...DEFAULT_SETTINGS, theme: "daylight" });
+    saveSettings({ ...defaultSettings(), theme: "daylight" });
     expect(loadSettings().theme).toBe("daylight");
   });
 
@@ -32,7 +37,7 @@ describe("settings", () => {
 
   it("persists the remembered close behavior", () => {
     expect(loadSettings().closeBehavior).toBe("ask");
-    saveSettings({ ...DEFAULT_SETTINGS, closeBehavior: "tray" });
+    saveSettings({ ...defaultSettings(), closeBehavior: "tray" });
     expect(loadSettings().closeBehavior).toBe("tray");
   });
 
@@ -46,7 +51,7 @@ describe("settings", () => {
 
   it("persists start-minimized for the next launch", () => {
     expect(loadSettings().startMinimized).toBe(false);
-    saveSettings({ ...DEFAULT_SETTINGS, startMinimized: true });
+    saveSettings({ ...defaultSettings(), startMinimized: true });
     expect(loadSettings().startMinimized).toBe(true);
   });
 
@@ -60,13 +65,14 @@ describe("settings", () => {
 
   it("keeps audit files forever by default and clamps retention days", () => {
     expect(loadSettings().auditRetentionDays).toBe(0);
-    saveSettings({ ...DEFAULT_SETTINGS, auditRetentionDays: 30.6 });
+    saveSettings({ ...defaultSettings(), auditRetentionDays: 30.6 });
     expect(loadSettings().auditRetentionDays).toBe(31);
-    saveSettings({ ...DEFAULT_SETTINGS, auditRetentionDays: -5 });
+    saveSettings({ ...defaultSettings(), auditRetentionDays: -5 });
     expect(loadSettings().auditRetentionDays).toBe(0);
   });
 
   it("ships default shortcuts and normalizes stored values", () => {
+    setMacOverride(false);
     expect(loadSettings().shortcuts.palette).toBe("ctrl+shift+p");
     window.localStorage.setItem(
       "shellx.settings.v1",
@@ -77,7 +83,21 @@ describe("settings", () => {
     expect(loaded.shortcuts.closePane).toBe("ctrl+shift+w");
   });
 
+  it("defaults to Cmd shortcuts on macOS", () => {
+    setMacOverride(true);
+    const loaded = loadSettings();
+    expect(loaded.shortcuts.palette).toBe("meta+shift+p");
+    expect(loaded.shortcuts.closePane).toBe("meta+shift+w");
+    // An invalid stored value falls back to the platform default, not to Ctrl.
+    window.localStorage.setItem(
+      "shellx.settings.v1",
+      JSON.stringify({ shortcuts: { closePane: "p" } }),
+    );
+    expect(loadSettings().shortcuts.closePane).toBe("meta+shift+w");
+  });
+
   it("unbinds an action whose combo collides with another binding", () => {
+    setMacOverride(false);
     window.localStorage.setItem(
       "shellx.settings.v1",
       JSON.stringify({ shortcuts: { palette: "ctrl+shift+b" } }),
@@ -91,12 +111,12 @@ describe("settings", () => {
     window.localStorage.setItem("shellx.fontSize", "18");
     const settings = loadSettings();
     expect(settings.fontSize).toBe(18);
-    expect(settings.scrollback).toBe(DEFAULT_SETTINGS.scrollback);
+    expect(settings.scrollback).toBe(defaultSettings().scrollback);
   });
 
   it("clamps out-of-range values and persists booleans", () => {
     saveSettings({
-      ...DEFAULT_SETTINGS,
+      ...defaultSettings(),
       fontSize: 99,
       scrollback: 1,
       cursorBlink: false,
@@ -116,7 +136,7 @@ describe("settings", () => {
     const handler = vi.fn();
     window.addEventListener(SETTINGS_EVENT, handler);
 
-    saveSettings({ ...DEFAULT_SETTINGS, fontSize: 5, theme: "nord" });
+    saveSettings({ ...defaultSettings(), fontSize: 5, theme: "nord" });
 
     expect(handler).toHaveBeenCalledTimes(1);
     const event = handler.mock.calls[0][0] as CustomEvent;

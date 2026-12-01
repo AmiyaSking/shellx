@@ -8,6 +8,8 @@ import {
 } from "@/components/ui/tooltip";
 import type { Connection } from "../lib/types";
 import { cn } from "@/lib/utils";
+import { formatCombo } from "@/lib/hotkeys";
+import { useSettings } from "@/lib/settings";
 import { ENV_DOT } from "./shell/env";
 import WindowControls from "./shell/WindowControls";
 
@@ -55,6 +57,7 @@ export default function TabBar({
   onMove,
   onOpenPalette,
 }: Props) {
+  const { shortcut } = useSettings();
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
   const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
@@ -217,7 +220,7 @@ export default function TabBar({
         <button
           type="button"
           className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          title="复制当前会话（Ctrl+Shift+T）"
+          title={`复制当前会话（${formatCombo(shortcut("duplicateTab"))}）`}
           aria-label="复制当前会话"
           onClick={onNew}
         >
@@ -238,7 +241,7 @@ export default function TabBar({
               <Search className="size-3" />
               命令
               <kbd className="command-kbd rounded border border-border bg-accent px-1 font-mono text-[9px] text-muted-foreground/80">
-                Ctrl+Shift+P
+                {formatCombo(shortcut("palette"))}
               </kbd>
             </Button>
           </TooltipTrigger>

@@ -22,6 +22,8 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import type { TerminalTab } from "@/components/TabBar";
+import { formatCombo } from "@/lib/hotkeys";
+import { useSettings } from "@/lib/settings";
 import type { Connection } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ENV_DOT } from "./env";
@@ -65,6 +67,7 @@ export default function CommandPalette({
   onOpenSettings,
   onToggleExplorer,
 }: Props) {
+  const { shortcut } = useSettings();
   const connectionById = useMemo(
     () => new Map(connections.map((connection) => [connection.id, connection])),
     [connections],
@@ -232,7 +235,9 @@ export default function CommandPalette({
           >
             <PanelLeft />
             收起 / 展开连接面板
-            <CommandShortcut>Ctrl+Shift+B</CommandShortcut>
+            <CommandShortcut>
+              {formatCombo(shortcut("toggleExplorer"))}
+            </CommandShortcut>
           </CommandItem>
         </CommandGroup>
       </CommandList>

@@ -912,6 +912,31 @@ export default function App() {
     }
   }, [activePane, activeTab, closePane]);
 
+  const duplicateActiveTabRef = useRef(duplicateActiveTab);
+  const closeActivePaneRef = useRef(closeActivePane);
+  duplicateActiveTabRef.current = duplicateActiveTab;
+  closeActivePaneRef.current = closeActivePane;
+
+  // Native application menu (macOS menu bar) forwards the items that need
+  // frontend state: Preferences, New Tab and Close Tab.
+  useEffect(() => {
+    const disposers: Array<() => void> = [];
+    let disposed = false;
+    const track = (promise: Promise<() => void>) => {
+      void promise.then((dispose) => {
+        if (disposed) dispose();
+        else disposers.push(dispose);
+      });
+    };
+    track(listen("app:open-settings", () => setSettingsOpen(true)));
+    track(listen("app:new-tab", () => duplicateActiveTabRef.current()));
+    track(listen("app:close-tab", () => closeActivePaneRef.current()));
+    return () => {
+      disposed = true;
+      for (const dispose of disposers) dispose();
+    };
+  }, []);
+
   const splitActivePane = useCallback(
     (direction: "row" | "column") => {
       if (activeTab && activePane) {

@@ -46,6 +46,65 @@ pub fn handle_accessclient_before_gui() -> bool {
     accessclient_handler::handle_before_gui()
 }
 
+/// Application menu shared by every platform.
+///
+/// macOS needs a real menu bar for `Cmd+Q`/`Cmd+H`/`Cmd+M`/`Cmd+,` to work at
+/// all; without one those keys are dead and the process name in the menu bar
+/// has no About/Preferences/Quit entries. Windows has no menu bar for a
+/// borderless window, but the same items still provide the standard
+/// accelerators through Tauri's window menu handling.
+fn build_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
+    use tauri::menu::{AboutMetadataBuilder, MenuBuilder, MenuItem, SubmenuBuilder};
+
+    let about = AboutMetadataBuilder::new()
+        .name(Some("ShellX"))
+        .version(Some(env!("CARGO_PKG_VERSION")))
+        .comments(Some("安全的终端与本地 MCP 服务器"))
+        .build();
+
+    let app_menu = SubmenuBuilder::new(app, "ShellX")
+        .about(Some(about))
+        .separator()
+        .item(&MenuItem::with_id(
+            app,
+            "preferences",
+            "设置…",
+            true,
+            Some("Cmd+,"),
+        )?)
+        .separator()
+        .hide()
+        .hide_others()
+        .show_all()
+        .separator()
+        .quit()
+        .build()?;
+
+    let edit_menu = SubmenuBuilder::new(app, "编辑")
+        .undo()
+        .redo()
+        .separator()
+        .cut()
+        .copy()
+        .paste()
+        .select_all()
+        .build()?;
+
+    let window_menu = SubmenuBuilder::new(app, "窗口")
+        .item(&MenuItem::with_id(app, "new_tab", "新建标签页", true, Some("Cmd+T"))?)
+        .item(&MenuItem::with_id(app, "close_tab", "关闭标签页", true, Some("Cmd+W"))?)
+        .separator()
+        .minimize()
+        .item(
+            &MenuItem::with_id(app, "toggle_tray", "隐藏到托盘", true, None::<&str>)?,
+        )
+        .build()?;
+
+    MenuBuilder::new(app)
+        .items(&[&app_menu, &edit_menu, &window_menu])
+        .build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -80,6 +139,8 @@ pub fn run() {
     );
 
     let app = builder
+        .menu(|handle| build_menu(handle))
+        .on_menu_event(|app, event| tray::on_menu_event(app, event.id().as_ref()))
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let ui_state = ui_state::UiStateStore::load(&data_dir);
