@@ -15,8 +15,11 @@ import {
   type McpAccessMode,
 } from "../lib/types";
 import { Button } from "./ui/button";
+import { PillGroup } from "./ui/pill-group";
+import { Switch } from "./ui/switch";
 import ConfirmDialog from "./ConfirmDialog";
 import DrawerShell from "./shell/DrawerShell";
+import { ENV_DOT } from "./shell/env";
 
 interface Props {
   mode: "create" | "edit";
@@ -329,57 +332,56 @@ export default function ConnectionDrawer({
                 <span className="field-error">{errors.username}</span>
               )}
             </label>
-            <label>
+            <div className="form-field">
               <span>环境分级</span>
-              <select
+              <PillGroup
+                aria-label="环境分级"
                 value={form.environment}
-                onChange={(event) =>
-                  set("environment", event.target.value as Environment)
-                }
-              >
-                {(Object.keys(ENV_LABELS) as Environment[]).map((environment) => (
-                  <option key={environment} value={environment}>
-                    {ENV_LABELS[environment]}（{environment}）
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={(environment) => set("environment", environment)}
+                options={(Object.keys(ENV_LABELS) as Environment[]).map(
+                  (environment) => ({
+                    value: environment,
+                    label: ENV_LABELS[environment],
+                    title: environment,
+                    dotClassName: `size-1.5 ${ENV_DOT[environment]}`,
+                  }),
+                )}
+              />
+            </div>
           </div>
         </section>
 
         <section className="drawer-section">
           <h3>认证与授权</h3>
           <div className="form-grid">
-            <label>
+            <div className="form-field">
               <span>认证方式</span>
-              <select
+              <PillGroup
+                aria-label="认证方式"
                 value={form.authKind}
-                onChange={(event) =>
-                  set("authKind", event.target.value as AuthKind)
-                }
-              >
-                <option value="agent">SSH Agent</option>
-                <option value="private_key">私钥</option>
-                <option value="password">密码</option>
-              </select>
-            </label>
-            <label>
+                onChange={(authKind) => set("authKind", authKind)}
+                options={[
+                  { value: "agent" as const, label: "SSH Agent" },
+                  { value: "private_key" as const, label: "私钥" },
+                  { value: "password" as const, label: "密码" },
+                ]}
+              />
+            </div>
+            <div className="form-field">
               <span>MCP 授权</span>
-              <select
+              <PillGroup
+                aria-label="MCP 授权"
                 value={form.mcpAccess}
-                onChange={(event) =>
-                  set("mcpAccess", event.target.value as McpAccessMode)
-                }
-              >
-                {(Object.keys(MCP_ACCESS_LABELS) as McpAccessMode[]).map(
-                  (access) => (
-                    <option key={access} value={access}>
-                      {MCP_ACCESS_LABELS[access]}（{access}）
-                    </option>
-                  ),
+                onChange={(mcpAccess) => set("mcpAccess", mcpAccess)}
+                options={(Object.keys(MCP_ACCESS_LABELS) as McpAccessMode[]).map(
+                  (access) => ({
+                    value: access,
+                    label: MCP_ACCESS_LABELS[access],
+                    title: access,
+                  }),
                 )}
-              </select>
-            </label>
+              />
+            </div>
 
             <p className="muted small span-2">
               「只读」允许 MCP 读取命令与 SFTP 文件；「受控」在 dev 环境还允许
@@ -428,14 +430,15 @@ export default function ConnectionDrawer({
           </div>
 
           <div className="danger-zone">
-            <input
+            <Switch
               id="mcp-pty-enabled"
-              type="checkbox"
+              aria-label="允许 MCP 交互式终端"
+              className="mt-0.5"
               checked={
                 form.mcpAccess === "standard_controlled" && form.mcpPtyEnabled
               }
               disabled={form.mcpAccess !== "standard_controlled"}
-              onChange={(event) => toggleMcpPty(event.target.checked)}
+              onCheckedChange={toggleMcpPty}
             />
             <label className="danger-zone-copy" htmlFor="mcp-pty-enabled">
               <strong>允许 MCP 交互式终端（危险，默认关闭）</strong>
@@ -490,18 +493,20 @@ export default function ConnectionDrawer({
                 <option value="ansi" />
               </datalist>
             </label>
-            <label>
+            <div className="form-field">
               <span>字符编码</span>
-              <select
+              <PillGroup
+                aria-label="字符编码"
                 value={form.encoding}
-                onChange={(event) => set("encoding", event.target.value)}
-              >
-                <option value="utf-8">UTF-8</option>
-                <option value="gbk">GBK / GB2312</option>
-                <option value="gb18030">GB18030</option>
-                <option value="big5">Big5</option>
-              </select>
-            </label>
+                onChange={(encoding) => set("encoding", encoding)}
+                options={[
+                  { value: "utf-8" as const, label: "UTF-8" },
+                  { value: "gbk" as const, label: "GBK", title: "GBK / GB2312" },
+                  { value: "gb18030" as const, label: "GB18030" },
+                  { value: "big5" as const, label: "Big5" },
+                ]}
+              />
+            </div>
             <label>
               <span>登录后启动命令</span>
               <input
@@ -511,11 +516,11 @@ export default function ConnectionDrawer({
               />
             </label>
             <label className="span-2 checkbox-field">
-              <input
-                type="checkbox"
+              <Switch
+                aria-label="兼容旧算法"
                 checked={form.legacyAlgorithms}
-                onChange={(event) =>
-                  set("legacyAlgorithms", event.target.checked)
+                onCheckedChange={(legacyAlgorithms) =>
+                  set("legacyAlgorithms", legacyAlgorithms)
                 }
               />
               <span>
@@ -523,10 +528,12 @@ export default function ConnectionDrawer({
               </span>
             </label>
             <label className="span-2 checkbox-field">
-              <input
-                type="checkbox"
+              <Switch
+                aria-label="转发 SSH Agent"
                 checked={form.forwardAgent}
-                onChange={(event) => set("forwardAgent", event.target.checked)}
+                onCheckedChange={(forwardAgent) =>
+                  set("forwardAgent", forwardAgent)
+                }
               />
               <span>
                 转发 SSH Agent（OpenSSH Agent / SSH_AUTH_SOCK）。远端可在会话期间使用本机密钥，请谨慎开启。

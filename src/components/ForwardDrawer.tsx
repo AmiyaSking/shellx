@@ -8,6 +8,8 @@ import type {
   ForwardStatus,
 } from "../lib/types";
 import { Button } from "./ui/button";
+import { PillGroup } from "./ui/pill-group";
+import { Switch } from "./ui/switch";
 import ConfirmDialog from "./ConfirmDialog";
 import DrawerShell from "./shell/DrawerShell";
 
@@ -275,21 +277,22 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
                   ))}
                 </select>
               </label>
-              <label>
+              <div className="form-field">
                 <span>类型</span>
-                <select
+                <PillGroup
+                  aria-label="转发类型"
                   value={form.kind}
-                  onChange={(event) => {
-                    const kind = event.target.value as ForwardKind;
+                  onChange={(kind) => {
                     set("kind", kind);
                     set("bindPort", kind === "dynamic" ? "1080" : "8080");
                   }}
-                >
-                  <option value="local">本地转发 -L</option>
-                  <option value="remote">远程转发 -R</option>
-                  <option value="dynamic">SOCKS5 动态 -D</option>
-                </select>
-              </label>
+                  options={[
+                    { value: "local" as const, label: "本地 -L" },
+                    { value: "remote" as const, label: "远程 -R" },
+                    { value: "dynamic" as const, label: "SOCKS5 -D" },
+                  ]}
+                />
+              </div>
               <label>
                 <span>
                   {form.kind === "remote" ? "远端监听地址" : "监听地址"}
@@ -353,14 +356,14 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
                 />
               </label>
             </div>
-            <div className="mt-2.5 flex items-center gap-2 text-[11px] text-muted-foreground">
-              <input
-                type="checkbox"
+            <label className="mt-2.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+              <Switch
+                aria-label="启动时自动开启"
                 checked={form.autoStart}
-                onChange={(event) => set("autoStart", event.target.checked)}
+                onCheckedChange={(autoStart) => set("autoStart", autoStart)}
               />
               <span>启动时自动开启（应用启动后自动建立该转发，需要有效凭据）</span>
-            </div>
+            </label>
             <p className="muted small">
               {form.kind === "local"
                 ? "访问本机监听端口时，流量会经 SSH 转发到目标主机。"

@@ -16,11 +16,12 @@ import {
   saveSettings,
   SETTINGS_EVENT,
   type AppSettings,
-  type CloseBehavior,
 } from "../lib/settings";
-import { THEMES } from "../lib/theme";
+import { THEMES, type ThemeId } from "../lib/theme";
 import type { AccessClientHandlerStatus } from "../lib/types";
 import { Button } from "./ui/button";
+import { PillGroup } from "./ui/pill-group";
+import { Switch } from "./ui/switch";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -29,6 +30,13 @@ interface Props {
 }
 
 const SCROLLBACK_OPTIONS = [1000, 5000, 10000, 30000, 100000];
+
+const THEME_SWATCH: Record<ThemeId, string> = {
+  midnight: "linear-gradient(135deg, #08090a 0 55%, #7c8cff 55%)",
+  graphite: "linear-gradient(135deg, #0b0b0c 0 55%, #e6b566 55%)",
+  nord: "linear-gradient(135deg, #242933 0 55%, #88c0d0 55%)",
+  daylight: "linear-gradient(135deg, #f6f7f9 0 55%, #4f5bd5 55%)",
+};
 
 export default function SettingsDrawer({ open, onClose }: Props) {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
@@ -210,27 +218,24 @@ export default function SettingsDrawer({ open, onClose }: Props) {
           <section className="settings-section">
             <h3>外观主题</h3>
 
-            <div className="theme-grid" role="radiogroup" aria-label="界面主题">
-              {THEMES.map((theme) => (
-                <button
-                  key={theme.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={settings.theme === theme.id}
-                  className={`theme-card${settings.theme === theme.id ? " is-active" : ""}`}
-                  onClick={() => update({ theme: theme.id })}
-                >
-                  <span
-                    className={`theme-swatch theme-swatch-${theme.id}`}
-                    aria-hidden="true"
-                  />
-                  <span className="settings-copy">
-                    <strong>{theme.label}</strong>
-                    <span className="muted small">{theme.description}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
+            <PillGroup
+              aria-label="界面主题"
+              value={settings.theme}
+              onChange={(theme) => update({ theme })}
+              options={THEMES.map((theme) => ({
+                value: theme.id,
+                label: theme.label,
+                title: theme.description,
+                dotClassName: "size-2.5 ring-1 ring-black/20",
+                dotStyle: { background: THEME_SWATCH[theme.id] },
+              }))}
+            />
+            <p className="muted small" style={{ marginTop: 8 }}>
+              {
+                THEMES.find((theme) => theme.id === settings.theme)
+                  ?.description
+              }
+            </p>
           </section>
 
           <section className="settings-section">
@@ -252,34 +257,32 @@ export default function SettingsDrawer({ open, onClose }: Props) {
               <span className="settings-value">{settings.fontSize}</span>
             </label>
 
-            <label className="settings-row">
+            <div className="settings-row settings-row-stacked">
               <span className="settings-copy">
                 <strong>回滚缓冲</strong>
                 <span className="muted small">保留的历史输出行数</span>
               </span>
-              <select
+              <PillGroup
+                aria-label="回滚缓冲"
                 value={settings.scrollback}
-                onChange={(event) =>
-                  update({ scrollback: Number(event.target.value) })
-                }
-              >
-                {SCROLLBACK_OPTIONS.map((value) => (
-                  <option key={value} value={value}>
-                    {value.toLocaleString()} 行
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={(scrollback) => update({ scrollback })}
+                options={SCROLLBACK_OPTIONS.map((value) => ({
+                  value,
+                  label: `${value / 1000}K 行`,
+                  title: `${value.toLocaleString()} 行`,
+                }))}
+              />
+            </div>
 
-            <label className="settings-row settings-check">
+            <label className="settings-row">
               <span className="settings-copy">
                 <strong>光标闪烁</strong>
                 <span className="muted small">关闭可减少远程桌面下的重绘</span>
               </span>
-              <input
-                type="checkbox"
+              <Switch
+                aria-label="光标闪烁"
                 checked={settings.cursorBlink}
-                onChange={(event) => update({ cursorBlink: event.target.checked })}
+                onCheckedChange={(cursorBlink) => update({ cursorBlink })}
               />
             </label>
           </section>
@@ -287,29 +290,29 @@ export default function SettingsDrawer({ open, onClose }: Props) {
           <section className="settings-section">
             <h3>剪贴板与安全</h3>
 
-            <label className="settings-row settings-check">
+            <label className="settings-row">
               <span className="settings-copy">
                 <strong>多行粘贴确认</strong>
                 <span className="muted small">
                   粘贴包含换行或超长文本时先预览确认
                 </span>
               </span>
-              <input
-                type="checkbox"
+              <Switch
+                aria-label="多行粘贴确认"
                 checked={settings.pasteWarning}
-                onChange={(event) => update({ pasteWarning: event.target.checked })}
+                onCheckedChange={(pasteWarning) => update({ pasteWarning })}
               />
             </label>
 
-            <label className="settings-row settings-check">
+            <label className="settings-row">
               <span className="settings-copy">
                 <strong>选中即复制</strong>
                 <span className="muted small">选中终端文本后自动写入剪贴板</span>
               </span>
-              <input
-                type="checkbox"
+              <Switch
+                aria-label="选中即复制"
                 checked={settings.copyOnSelect}
-                onChange={(event) => update({ copyOnSelect: event.target.checked })}
+                onCheckedChange={(copyOnSelect) => update({ copyOnSelect })}
               />
             </label>
           </section>
@@ -327,19 +330,19 @@ export default function SettingsDrawer({ open, onClose }: Props) {
             )}
 
             {accessClientHandler?.supported && (
-              <label className="settings-row settings-check">
+              <label className="settings-row">
                 <span className="settings-copy">
                   <strong>接管 accessclient:// 链接</strong>
                   <span className="muted small">
                     取消后恢复系统原有的 AccessClient 处理器
                   </span>
                 </span>
-                <input
-                  type="checkbox"
+                <Switch
+                  aria-label="接管 accessclient:// 链接"
                   checked={accessClientHandler.registered}
                   disabled={accessClientHandlerBusy}
-                  onChange={(event) =>
-                    void changeAccessClientHandler(event.target.checked)
+                  onCheckedChange={(registered) =>
+                    void changeAccessClientHandler(registered)
                   }
                 />
               </label>
@@ -396,39 +399,37 @@ export default function SettingsDrawer({ open, onClose }: Props) {
           <section className="settings-section">
             <h3>窗口与后台</h3>
 
-            <label className="settings-row">
+            <div className="settings-row settings-row-stacked">
               <span className="settings-copy">
                 <strong>关闭窗口时</strong>
                 <span className="muted small">
                   点 × 或 Alt+F4 后的行为，关闭确认里的「不要再询问」也会改这里
                 </span>
               </span>
-              <select
+              <PillGroup
+                aria-label="关闭窗口时"
                 value={settings.closeBehavior}
-                onChange={(event) =>
-                  update({
-                    closeBehavior: event.target.value as CloseBehavior,
-                  })
-                }
-              >
-                <option value="ask">每次询问</option>
-                <option value="tray">最小化到托盘</option>
-                <option value="exit">直接退出</option>
-              </select>
-            </label>
+                onChange={(closeBehavior) => update({ closeBehavior })}
+                options={[
+                  { value: "ask" as const, label: "每次询问" },
+                  { value: "tray" as const, label: "最小化到托盘" },
+                  { value: "exit" as const, label: "直接退出" },
+                ]}
+              />
+            </div>
 
-            <label className="settings-row settings-check">
+            <label className="settings-row">
               <span className="settings-copy">
                 <strong>启动时最小化到托盘</strong>
                 <span className="muted small">
                   启动后不显示窗口，仅保留托盘图标与后台服务
                 </span>
               </span>
-              <input
-                type="checkbox"
+              <Switch
+                aria-label="启动时最小化到托盘"
                 checked={settings.startMinimized}
-                onChange={(event) =>
-                  update({ startMinimized: event.target.checked })
+                onCheckedChange={(startMinimized) =>
+                  update({ startMinimized })
                 }
               />
             </label>
@@ -487,34 +488,34 @@ export default function SettingsDrawer({ open, onClose }: Props) {
           <section className="settings-section">
             <h3>会话与日志</h3>
 
-            <label className="settings-row settings-check">
+            <label className="settings-row">
               <span className="settings-copy">
                 <strong>启动时恢复工作区</strong>
                 <span className="muted small">
                   记住标签、分屏与自定义标题，启动后自动重连
                 </span>
               </span>
-              <input
-                type="checkbox"
+              <Switch
+                aria-label="启动时恢复工作区"
                 checked={settings.restoreWorkspace}
-                onChange={(event) =>
-                  update({ restoreWorkspace: event.target.checked })
+                onCheckedChange={(restoreWorkspace) =>
+                  update({ restoreWorkspace })
                 }
               />
             </label>
 
-            <label className="settings-row settings-check">
+            <label className="settings-row">
               <span className="settings-copy">
                 <strong>记录终端输出</strong>
                 <span className="muted small">
                   原始 PTY 输出写入应用数据目录 sessions/日期/会话ID.log
                 </span>
               </span>
-              <input
-                type="checkbox"
+              <Switch
+                aria-label="记录终端输出"
                 checked={settings.sessionLogging}
-                onChange={(event) =>
-                  update({ sessionLogging: event.target.checked })
+                onCheckedChange={(sessionLogging) =>
+                  update({ sessionLogging })
                 }
               />
             </label>

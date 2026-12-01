@@ -14,6 +14,8 @@ import {
   type McpToolState,
 } from "../lib/types";
 import { Button } from "./ui/button";
+import { PillGroup } from "./ui/pill-group";
+import { Switch } from "./ui/switch";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -327,48 +329,58 @@ export default function McpPolicyDrawer({
     }
   };
 
-  const renderLevelSelect = (
+  const renderLevelPills = (
     value: McpAccessLevel | null | undefined,
     onChange: (value: McpAccessLevel | null) => void,
+    compact = false,
   ) => (
-    <select
-      className="mcp-policy-select"
-      value={value ?? ""}
-      onChange={(event) =>
-        onChange(
-          event.target.value ? (event.target.value as McpAccessLevel) : null,
-        )
-      }
-    >
-      <option value="">继承</option>
-      {ACCESS_LEVELS.map((level) => (
-        <option key={level} value={level}>
-          {ACCESS_LABELS[level]}
-        </option>
-      ))}
-    </select>
+    <PillGroup
+      aria-label="访问级别"
+      size={compact ? "xs" : "sm"}
+      value={value ?? null}
+      onChange={onChange}
+      options={[
+        { value: null, label: "继承" },
+        ...ACCESS_LEVELS.map((level) => ({
+          value: level,
+          label: ACCESS_LABELS[level],
+          shortLabel:
+            level === "none"
+              ? "禁止"
+              : level === "full"
+                ? "完全"
+                : ACCESS_LABELS[level],
+          title: ACCESS_LABELS[level],
+        })),
+      ]}
+    />
   );
 
-  const renderConfirmSelect = (
+  const renderConfirmPills = (
     value: McpConfirmLevel | null | undefined,
     onChange: (value: McpConfirmLevel | null) => void,
+    compact = false,
   ) => (
-    <select
-      className="mcp-policy-select"
-      value={value ?? ""}
-      onChange={(event) =>
-        onChange(
-          event.target.value ? (event.target.value as McpConfirmLevel) : null,
-        )
-      }
-    >
-      <option value="">继承</option>
-      {CONFIRM_LEVELS.map((level) => (
-        <option key={level} value={level}>
-          {CONFIRM_LABELS[level]}
-        </option>
-      ))}
-    </select>
+    <PillGroup
+      aria-label="调用确认"
+      size={compact ? "xs" : "sm"}
+      value={value ?? null}
+      onChange={onChange}
+      options={[
+        { value: null, label: "继承" },
+        ...CONFIRM_LEVELS.map((level) => ({
+          value: level,
+          label: CONFIRM_LABELS[level],
+          shortLabel:
+            level === "off"
+              ? "关闭"
+              : level === "medium"
+                ? "中风险"
+                : "高风险",
+          title: CONFIRM_LABELS[level],
+        })),
+      ]}
+    />
   );
 
   return (
@@ -410,66 +422,54 @@ export default function McpPolicyDrawer({
               </div>
             </div>
             <div className="mcp-policy-defaults">
-              <label>
+              <div className="mcp-policy-field">
                 <span>访问级别</span>
-                <select
-                  className="mcp-policy-select"
+                <PillGroup
+                  aria-label="默认访问级别"
                   value={draft.defaults.access}
-                  onChange={(event) =>
+                  onChange={(access) =>
                     update((policy) => ({
                       ...policy,
-                      defaults: {
-                        ...policy.defaults,
-                        access: event.target.value as McpAccessLevel,
-                      },
+                      defaults: { ...policy.defaults, access },
                     }))
                   }
-                >
-                  {ACCESS_LEVELS.map((level) => (
-                    <option key={level} value={level}>
-                      {ACCESS_LABELS[level]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
+                  options={ACCESS_LEVELS.map((level) => ({
+                    value: level,
+                    label: ACCESS_LABELS[level],
+                  }))}
+                />
+              </div>
+              <div className="mcp-policy-field">
                 <span>调用确认</span>
-                <select
-                  className="mcp-policy-select"
+                <PillGroup
+                  aria-label="默认调用确认"
                   value={draft.defaults.confirm}
-                  onChange={(event) =>
+                  onChange={(confirm) =>
                     update((policy) => ({
                       ...policy,
-                      defaults: {
-                        ...policy.defaults,
-                        confirm: event.target.value as McpConfirmLevel,
-                      },
+                      defaults: { ...policy.defaults, confirm },
                     }))
                   }
-                >
-                  {CONFIRM_LEVELS.map((level) => (
-                    <option key={level} value={level}>
-                      {CONFIRM_LABELS[level]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
+                  options={CONFIRM_LEVELS.map((level) => ({
+                    value: level,
+                    label: CONFIRM_LABELS[level],
+                  }))}
+                />
+              </div>
+              <div className="mcp-policy-field">
                 <span>可见范围</span>
-                <select
-                  className="mcp-policy-select"
+                <PillGroup
+                  aria-label="可见范围"
                   value={draft.visibility}
-                  onChange={(event) =>
-                    update((policy) => ({
-                      ...policy,
-                      visibility: event.target.value as McpPolicy["visibility"],
-                    }))
+                  onChange={(visibility) =>
+                    update((policy) => ({ ...policy, visibility }))
                   }
-                >
-                  <option value="all">全部连接</option>
-                  <option value="selected">仅选中的连接</option>
-                </select>
-              </label>
+                  options={[
+                    { value: "all" as const, label: "全部连接" },
+                    { value: "selected" as const, label: "仅选中的连接" },
+                  ]}
+                />
+              </div>
             </div>
             <p className="muted small">
               风险映射：低风险 → 只读；中风险 → 读写；高风险 → 完全访问；极高危始终拦截。
@@ -560,17 +560,33 @@ export default function McpPolicyDrawer({
                         )}
                       </span>
                       <span>
-                        {renderLevelSelect(groupRule?.access, (value) =>
-                          update((policy) =>
-                            setRuleField(policy, groupTarget, "access", value),
-                          ),
+                        {renderLevelPills(
+                          groupRule?.access,
+                          (value) =>
+                            update((policy) =>
+                              setRuleField(
+                                policy,
+                                groupTarget,
+                                "access",
+                                value,
+                              ),
+                            ),
+                          true,
                         )}
                       </span>
                       <span>
-                        {renderConfirmSelect(groupRule?.confirm, (value) =>
-                          update((policy) =>
-                            setRuleField(policy, groupTarget, "confirm", value),
-                          ),
+                        {renderConfirmPills(
+                          groupRule?.confirm,
+                          (value) =>
+                            update((policy) =>
+                              setRuleField(
+                                policy,
+                                groupTarget,
+                                "confirm",
+                                value,
+                              ),
+                            ),
+                          true,
                         )}
                       </span>
                       <span className="muted">{groupEffective}</span>
@@ -638,27 +654,33 @@ export default function McpPolicyDrawer({
                               )}
                             </span>
                             <span>
-                              {renderLevelSelect(connectionRule?.access, (value) =>
-                                update((policy) =>
-                                  setRuleField(
-                                    policy,
-                                    connectionTarget,
-                                    "access",
-                                    value,
+                              {renderLevelPills(
+                                connectionRule?.access,
+                                (value) =>
+                                  update((policy) =>
+                                    setRuleField(
+                                      policy,
+                                      connectionTarget,
+                                      "access",
+                                      value,
+                                    ),
                                   ),
-                                ),
+                                true,
                               )}
                             </span>
                             <span>
-                              {renderConfirmSelect(connectionRule?.confirm, (value) =>
-                                update((policy) =>
-                                  setRuleField(
-                                    policy,
-                                    connectionTarget,
-                                    "confirm",
-                                    value,
+                              {renderConfirmPills(
+                                connectionRule?.confirm,
+                                (value) =>
+                                  update((policy) =>
+                                    setRuleField(
+                                      policy,
+                                      connectionTarget,
+                                      "confirm",
+                                      value,
+                                    ),
                                   ),
-                                ),
+                                true,
                               )}
                             </span>
                             <span>
@@ -687,9 +709,9 @@ export default function McpPolicyDrawer({
                           </div>
                           {isExpanded && (
                             <div className="mcp-policy-capabilities">
-                              <label>
+                              <div className="mcp-policy-capability">
                                 <span>SFTP 最高级别</span>
-                                {renderLevelSelect(caps?.sftp, (value) =>
+                                {renderLevelPills(caps?.sftp, (value) =>
                                   update((policy) =>
                                     setCapability(
                                       policy,
@@ -702,10 +724,10 @@ export default function McpPolicyDrawer({
                                 <small className="muted">
                                   生效：{ACCESS_LABELS[effective.sftp]}
                                 </small>
-                              </label>
-                              <label>
+                              </div>
+                              <div className="mcp-policy-capability">
                                 <span>端口转发最高级别</span>
-                                {renderLevelSelect(caps?.forwarding, (value) =>
+                                {renderLevelPills(caps?.forwarding, (value) =>
                                   update((policy) =>
                                     setCapability(
                                       policy,
@@ -718,7 +740,7 @@ export default function McpPolicyDrawer({
                                 <small className="muted">
                                   生效：{ACCESS_LABELS[effective.forwarding]}
                                 </small>
-                              </label>
+                              </div>
                               <span className="mcp-policy-pty">
                                 PTY：
                                 {connection.ptyEnabled
@@ -765,12 +787,12 @@ export default function McpPolicyDrawer({
                     <h4>{group.title}</h4>
                     {tools.map((tool) => (
                       <label key={tool.name} className="mcp-policy-tool">
-                        <input
-                          type="checkbox"
+                        <Switch
+                          aria-label={`启用 ${tool.name}`}
                           checked={draft.tools[tool.name] ?? true}
-                          onChange={(event) =>
+                          onCheckedChange={(enabled) =>
                             update((policy) =>
-                              setTool(policy, tool.name, event.target.checked),
+                              setTool(policy, tool.name, enabled),
                             )
                           }
                         />
