@@ -26,7 +26,9 @@ use tokio::sync::{oneshot, Notify};
 use tokio::task::JoinHandle;
 
 use crate::encoding::base64_encode;
-use crate::ssh::{ConnectParams, HostKey, PtyConn, PtyEvent, SshError};
+use crate::ssh::{
+    AuthenticatedSession, ConnectParams, HostKey, PtyConn, PtyEvent, SshError,
+};
 
 pub const EVENT_OUTPUT: &str = "pty:output";
 pub const EVENT_EXIT: &str = "pty:exit";
@@ -343,6 +345,20 @@ impl PtyManager {
             .unwrap_or(false)
     }
 
+    /// The authenticated SSH connection behind a terminal for this connection.
+    /// SFTP uses it so an AccessClient one-time token is not spent twice.
+    pub fn shared_for_connection(
+        &self,
+        connection_id: &str,
+    ) -> Option<Arc<AuthenticatedSession>> {
+        self.entries
+            .lock()
+            .ok()?
+            .values()
+            .find(|entry| entry.meta.connection_id == connection_id)
+            .map(|entry| entry.conn.shared())
+    }
+
     /// Register an in-flight connection so `pty_cancel` can abort it.
     pub fn register_cancel(&self, request_id: &str) -> Result<Arc<Notify>, String> {
         let notify = Arc::new(Notify::new());
@@ -382,6 +398,21 @@ impl PtyManager {
         params: ConnectParams,
         cancel: Arc<Notify>,
     ) -> Result<HostKey, SshError> {
+        self.open_with_shared(app, session_id, meta, params, cancel, None)
+            .await
+    }
+
+    /// Open a shell on an existing authenticated connection, or connect when
+    /// no SFTP/terminal session has paid the AccessClient token yet.
+    pub async fn open_with_shared(
+        &self,
+        app: AppHandle,
+        session_id: String,
+        meta: SessionMeta,
+        params: ConnectParams,
+        cancel: Arc<Notify>,
+        shared: Option<Arc<AuthenticatedSession>>,
+    ) -> Result<HostKey, SshError> {
         let encoding = resolve_encoding(&params.encoding);
         let log_path: Option<PathBuf> = app.path().app_data_dir().ok().map(|dir| {
             dir.join("sessions")
@@ -400,8 +431,14 @@ impl PtyManager {
         let logging = self.session_logging.clone();
 
         let (conn, mut reader) = run_ssh(async move {
+            let open = async {
+                match shared {
+                    Some(shared) => PtyConn::open_on(shared, params).await,
+                    None => PtyConn::open(params).await,
+                }
+            };
             tokio::select! {
-                result = tokio::time::timeout(OPEN_TIMEOUT, PtyConn::open(params)) => {
+                result = tokio::time::timeout(OPEN_TIMEOUT, open) => {
                     match result {
                         Ok(result) => result,
                         Err(_) => Err(SshError::Connect(format!(

@@ -583,13 +583,14 @@ async fn connect_local_agent() -> Result<Box<dyn RelayStream>, String> {
 }
 
 /// Write side of an open PTY: cheap to share, used by the Tauri commands.
+///
+/// The authenticated SSH connection is shared with the SFTP manager so a
+/// one-time AccessClient token only has to be spent once. The `Arc` keeps the
+/// connection (and its jump-host transport) alive until the last surface drops
+/// it.
 pub struct PtyConn {
-    host_key: HostKey,
+    shared: Arc<AuthenticatedSession>,
     write: ChannelWriteHalf<Msg>,
-    session: Mutex<Option<client::Handle<HostKeyHandler>>>,
-    /// Keeps the jump-host transport (and its direct-tcpip channel) alive for
-    /// as long as the target session exists.
-    _jump_session: Option<client::Handle<HostKeyHandler>>,
 }
 
 /// Read side of an open PTY: owns the receive half, driven by one task.
@@ -602,7 +603,8 @@ pub struct PtyReader {
 pub struct AuthenticatedSession {
     pub handle: client::Handle<HostKeyHandler>,
     pub host_key: HostKey,
-    pub jump_handle: Option<client::Handle<HostKeyHandler>>,
+    /// Kept alive for as long as this session is shared; never read directly.
+    pub _jump_handle: Option<client::Handle<HostKeyHandler>>,
 }
 
 /// Collected output of a non-interactive `exec` request.
@@ -872,20 +874,25 @@ pub async fn connect_authenticated(
     Ok(AuthenticatedSession {
         handle: session,
         host_key,
-        jump_handle: jump_session,
+        _jump_handle: jump_session,
     })
 }
 
 impl PtyConn {
     /// Connect, authenticate and open an interactive shell with a PTY.
     pub async fn open(params: ConnectParams) -> Result<(PtyConn, PtyReader), SshError> {
-        let AuthenticatedSession {
-            handle: session,
-            host_key,
-            jump_handle,
-        } = connect_authenticated(&params).await?;
+        let shared = Arc::new(connect_authenticated(&params).await?);
+        Self::open_on(shared, params).await
+    }
 
-        let channel = session
+    /// Open an interactive shell on an already authenticated connection.
+    /// Used when SFTP or another terminal already spent the one-time token.
+    pub async fn open_on(
+        shared: Arc<AuthenticatedSession>,
+        params: ConnectParams,
+    ) -> Result<(PtyConn, PtyReader), SshError> {
+        let channel = shared
+            .handle
             .channel_open_session()
             .await
             .map_err(|error| SshError::Channel(error.to_string()))?;
@@ -923,19 +930,17 @@ impl PtyConn {
                 .map_err(|error| SshError::Channel(error.to_string()))?;
         }
 
-        Ok((
-            PtyConn {
-                host_key,
-                write,
-                session: Mutex::new(Some(session)),
-                _jump_session: jump_handle,
-            },
-            PtyReader { read },
-        ))
+        Ok((PtyConn { shared, write }, PtyReader { read }))
     }
 
     pub fn host_key(&self) -> &HostKey {
-        &self.host_key
+        &self.shared.host_key
+    }
+
+    /// Clone the authenticated connection for another channel (SFTP or a
+    /// second terminal).
+    pub fn shared(&self) -> Arc<AuthenticatedSession> {
+        self.shared.clone()
     }
 
     /// Feed user input (already encoded, including control characters).
@@ -967,15 +972,14 @@ impl PtyConn {
             .map_err(|error| SshError::Channel(error.to_string()))
     }
 
-    /// Half-close and disconnect. Safe to call more than once.
+    /// Half-close this channel. The SSH connection stays alive while SFTP or
+    /// another terminal still holds a clone; the last owner disconnects.
     pub async fn close(&self) {
         let _ = self.write.eof().await;
-        let session = match self.session.lock() {
-            Ok(mut guard) => guard.take(),
-            Err(_) => None,
-        };
-        if let Some(session) = session {
-            let _ = session
+        if Arc::strong_count(&self.shared) == 1 {
+            let _ = self
+                .shared
+                .handle
                 .disconnect(Disconnect::ByApplication, "", "en")
                 .await;
         }

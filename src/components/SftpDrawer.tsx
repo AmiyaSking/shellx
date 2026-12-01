@@ -24,6 +24,8 @@ interface Props {
   autoConnectRequest?: number;
   open: boolean;
   onClose: () => void;
+  /** Open a terminal on this SFTP session's already authenticated SSH connection. */
+  onOpenTerminal?: (connectionId: string) => void;
 }
 
 function parentPath(path: string): string {
@@ -67,6 +69,7 @@ export default function SftpDrawer({
   autoConnectRequest = 0,
   open,
   onClose,
+  onOpenTerminal,
 }: Props) {
   const [connectionId, setConnectionId] = useState(
     initialConnectionId && connections.some((item) => item.id === initialConnectionId)
@@ -495,6 +498,15 @@ export default function SftpDrawer({
           >
             {connecting ? "连接中…" : sessionId ? "重新连接" : "连接"}
           </Button>
+          {onOpenTerminal && sessionId && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onOpenTerminal(connectionId)}
+            >
+              打开终端
+            </Button>
+          )}
           {sessionId && (
             <span className="mini-badge mcp-standard_controlled">已连接</span>
           )}

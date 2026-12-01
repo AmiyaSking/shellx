@@ -78,8 +78,9 @@ pub struct SftpOpened {
 
 struct SftpEntry {
     sftp: Arc<SftpSession>,
-    /// Keeps the SSH connection (and its jump-host transport) alive.
-    _ssh: AuthenticatedSession,
+    /// Shared with PTY (and other SFTP channels): one authentication, one
+    /// AccessClient one-time token.
+    shared: Arc<AuthenticatedSession>,
     connection_id: String,
 }
 
@@ -127,40 +128,7 @@ impl SftpManager {
                     return Err(PtyOpenError::other("连接 SSH 服务器超时"));
                 }
             };
-
-            let channel = ssh
-                .handle
-                .channel_open_session()
-                .await
-                .map_err(|error| {
-                    PtyOpenError::other(format!("无法打开 SFTP 通道：{error}"))
-                })?;
-            channel
-                .request_subsystem(true, "sftp")
-                .await
-                .map_err(|error| {
-                    PtyOpenError::other(format!("服务器拒绝 SFTP 子系统：{error}"))
-                })?;
-            let sftp = SftpSession::new(channel.into_stream())
-                .await
-                .map_err(|error| {
-                    PtyOpenError::other(format!("SFTP 初始化失败：{error}"))
-                })?;
-            let path = sftp.canonicalize(".").await.map_err(|error| {
-                PtyOpenError::other(format!("无法读取 SFTP 主目录：{error}"))
-            })?;
-            let entries = list_entries(&sftp, &path)
-                .await
-                .map_err(|error| PtyOpenError::other(error))?;
-
-            Ok((
-                SftpEntry {
-                    sftp: Arc::new(sftp),
-                    _ssh: ssh,
-                    connection_id,
-                },
-                SftpListing { path, entries },
-            ))
+            open_channel(Arc::new(ssh), connection_id).await
         })
         .await?;
 
@@ -174,6 +142,45 @@ impl SftpManager {
             session_id,
             listing,
         })
+    }
+
+    /// Open only the SFTP subsystem on an existing authenticated connection.
+    /// The caller keeps the one-time AccessClient token from being spent twice.
+    pub async fn open_shared_structured(
+        &self,
+        session_id: String,
+        connection_id: String,
+        shared: Arc<AuthenticatedSession>,
+    ) -> Result<SftpOpened, PtyOpenError> {
+        let entry = on_runtime_structured(async move {
+            open_channel(shared, connection_id).await
+        })
+        .await?;
+
+        let (entry, listing) = entry;
+        let mut sessions = self
+            .sessions
+            .lock()
+            .map_err(|_| PtyOpenError::other("SFTP 会话表内部状态损坏"))?;
+        sessions.insert(session_id.clone(), Arc::new(entry));
+        Ok(SftpOpened {
+            session_id,
+            listing,
+        })
+    }
+
+    /// The authenticated SSH connection behind an SFTP session for this
+    /// connection, if one is open. PTY uses it to avoid a second login.
+    pub fn shared_for_connection(
+        &self,
+        connection_id: &str,
+    ) -> Option<Arc<AuthenticatedSession>> {
+        self.sessions
+            .lock()
+            .ok()?
+            .values()
+            .find(|entry| entry.connection_id == connection_id)
+            .map(|entry| entry.shared.clone())
     }
 
     pub async fn list(&self, session_id: &str, path: String) -> Result<SftpListing, String> {
@@ -878,6 +885,44 @@ where
     }
 }
 
+async fn open_channel(
+    shared: Arc<AuthenticatedSession>,
+    connection_id: String,
+) -> Result<(SftpEntry, SftpListing), PtyOpenError> {
+    let channel = shared
+        .handle
+        .channel_open_session()
+        .await
+        .map_err(|error| {
+            PtyOpenError::other(format!("无法打开 SFTP 通道：{error}"))
+        })?;
+    channel
+        .request_subsystem(true, "sftp")
+        .await
+        .map_err(|error| {
+            PtyOpenError::other(format!("服务器拒绝 SFTP 子系统：{error}"))
+        })?;
+    let sftp = SftpSession::new(channel.into_stream())
+        .await
+        .map_err(|error| PtyOpenError::other(format!("SFTP 初始化失败：{error}")))?;
+    let path = sftp
+        .canonicalize(".")
+        .await
+        .map_err(|error| PtyOpenError::other(format!("无法读取 SFTP 主目录：{error}")))?;
+    let entries = list_entries(&sftp, &path)
+        .await
+        .map_err(|error| PtyOpenError::other(error))?;
+
+    Ok((
+        SftpEntry {
+            sftp: Arc::new(sftp),
+            shared,
+            connection_id,
+        },
+        SftpListing { path, entries },
+    ))
+}
+
 async fn on_runtime_structured<T, F>(future: F) -> Result<T, PtyOpenError>
 where
     F: Future<Output = Result<T, PtyOpenError>> + Send + 'static,
@@ -950,6 +995,93 @@ mod tests {
                         .collect::<Vec<_>>()
                 )
             })
+    }
+
+    #[tokio::test]
+    async fn real_pty_then_sftp_reuses_one_authenticated_session() {
+        let (dir, root) = seed_root();
+        let server =
+            start_sftp_test_server(TestAuthMode::Password("secret".into()), root.clone())
+                .await;
+        let (known_dir, known_hosts) = temp_known_hosts();
+        let params = trusted_params(
+            &server,
+            &known_hosts,
+            Credential::Password("secret".into()),
+        )
+        .await;
+
+        let (conn, _reader) = crate::ssh::PtyConn::open(params)
+            .await
+            .expect("open PTY first");
+        let manager = SftpManager::new();
+        let opened = manager
+            .open_shared_structured("sftp-after-pty".into(), "conn-1".into(), conn.shared())
+            .await
+            .expect("open SFTP on the PTY session");
+        assert_eq!(opened.listing.path, "/");
+        assert!(opened.listing.entries.iter().any(|entry| entry.name == "hello.txt"));
+        manager.close("sftp-after-pty").await;
+        conn.close().await;
+
+        drop(server);
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&known_dir).ok();
+    }
+
+    #[tokio::test]
+    async fn real_sftp_then_pty_reuses_one_authenticated_session() {
+        let (dir, root) = seed_root();
+        let server =
+            start_sftp_test_server(TestAuthMode::Password("secret".into()), root.clone())
+                .await;
+        let (known_dir, known_hosts) = temp_known_hosts();
+        let params = trusted_params(
+            &server,
+            &known_hosts,
+            Credential::Password("secret".into()),
+        )
+        .await;
+        let shared = Arc::new(
+            connect_authenticated(&params)
+                .await
+                .expect("authenticate once"),
+        );
+        let manager = SftpManager::new();
+        manager
+            .open_shared_structured("sftp-first".into(), "conn-1".into(), shared.clone())
+            .await
+            .expect("open SFTP first");
+
+        let (conn, mut reader) = crate::ssh::PtyConn::open_on(shared, params)
+            .await
+            .expect("open PTY on the SFTP session");
+        conn.write(b"hello\r").await.expect("write PTY input");
+        let mut output = Vec::new();
+        for _ in 0..8 {
+            match tokio::time::timeout(Duration::from_secs(2), reader.next_event()).await {
+                Ok(crate::ssh::PtyEvent::Data(bytes)) => {
+                    output.extend_from_slice(&bytes);
+                    if String::from_utf8_lossy(&output).contains("hello") {
+                        break;
+                    }
+                }
+                Ok(crate::ssh::PtyEvent::Exit(_))
+                | Ok(crate::ssh::PtyEvent::Closed)
+                | Err(_) => break,
+            }
+        }
+        assert!(
+            String::from_utf8_lossy(&output).contains("hello"),
+            "expected echoed PTY data, got {:?}",
+            String::from_utf8_lossy(&output)
+        );
+        conn.close().await;
+        manager.close("sftp-first").await;
+
+        drop(server);
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&known_dir).ok();
     }
 
     #[tokio::test]

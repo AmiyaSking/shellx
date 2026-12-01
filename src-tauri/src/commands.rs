@@ -249,6 +249,7 @@ pub async fn pty_open(
     app: AppHandle,
     state: State<'_, AppState>,
     pty: State<'_, PtyManager>,
+    sftp: State<'_, SftpManager>,
     broker: State<'_, AuthBroker>,
     connection_id: String,
     cols: u32,
@@ -273,9 +274,21 @@ pub async fn pty_open(
         connection_alias: alias.clone(),
     };
 
-    let result = pty
-        .open(app.clone(), session_id.clone(), meta, params, cancel)
-        .await;
+    let shared = sftp.shared_for_connection(&connection_id);
+    let result = match shared {
+        Some(shared) => {
+            pty.open_with_shared(
+                app.clone(),
+                session_id.clone(),
+                meta,
+                params,
+                cancel,
+                Some(shared),
+            )
+            .await
+        }
+        None => pty.open(app.clone(), session_id.clone(), meta, params, cancel).await,
+    };
     pty.clear_cancel(&request_id);
 
     match result {
@@ -539,21 +552,26 @@ pub async fn sftp_open(
     app: AppHandle,
     state: State<'_, AppState>,
     sftp: State<'_, SftpManager>,
+    pty: State<'_, PtyManager>,
     broker: State<'_, AuthBroker>,
     connection_id: String,
     trusted_host_keys: Option<Vec<HostKeyTrust>>,
 ) -> Result<SftpOpened, PtyOpenError> {
-    let mut params = state
-        .sftp_params_with_trust(
-            &connection_id,
-            trusted_host_keys.unwrap_or_default(),
-        )
-        .map_err(open_error)?;
-    params.auth_prompter = Some(broker.prompter(app));
     let session_id = Uuid::new_v4().to_string();
-    let opened = sftp
-        .open_structured(session_id, connection_id.clone(), params)
-        .await?;
+    let opened = if let Some(shared) = pty.shared_for_connection(&connection_id) {
+        sftp.open_shared_structured(session_id, connection_id.clone(), shared)
+            .await?
+    } else {
+        let mut params = state
+            .sftp_params_with_trust(
+                &connection_id,
+                trusted_host_keys.unwrap_or_default(),
+            )
+            .map_err(open_error)?;
+        params.auth_prompter = Some(broker.prompter(app));
+        sftp.open_structured(session_id, connection_id.clone(), params)
+            .await?
+    };
     state.record_pty_event(Some(&connection_id), "SFTP 会话已打开");
     Ok(opened)
 }

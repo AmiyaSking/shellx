@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronUp,
   Columns2,
+  FolderClosed,
   Rows2,
   Search,
   X,
@@ -65,6 +66,8 @@ interface Props {
   onSplitRow?: () => void;
   onSplitColumn?: () => void;
   onClosePane?: () => void;
+  /** Open SFTP on this terminal's already authenticated SSH session. */
+  onOpenSftp?: (connectionId: string) => void;
 }
 
 function openExternalUrl(uri: string) {
@@ -146,6 +149,7 @@ export default function TerminalPane({
   onSplitRow,
   onSplitColumn,
   onClosePane,
+  onOpenSftp,
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<Terminal | null>(null);
@@ -1001,6 +1005,20 @@ export default function TerminalPane({
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          {onOpenSftp && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              disabled={status !== "live"}
+              title="打开 SFTP（复用当前 SSH 会话）"
+              aria-label="打开 SFTP"
+              onClick={() => onOpenSftp(connection.id)}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <FolderClosed className="size-3.5" />
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"

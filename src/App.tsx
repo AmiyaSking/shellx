@@ -777,11 +777,19 @@ export default function App() {
     setMcpConfigOpen(false);
   }, []);
 
-  const openFiles = useCallback(() => {
-    closeSidePanels();
-    setSftpInitialConnectionId(activeConnection?.id ?? null);
-    setSftpOpen(true);
-  }, [activeConnection, closeSidePanels]);
+  const openSftpFor = useCallback(
+    (connectionId: string | null) => {
+      closeSidePanels();
+      setSftpInitialConnectionId(connectionId);
+      setSftpOpen(true);
+    },
+    [closeSidePanels],
+  );
+
+  const openFiles = useCallback(
+    () => openSftpFor(activeConnection?.id ?? null),
+    [activeConnection, openSftpFor],
+  );
 
   const openAccessClientImport = useCallback(() => {
     closeSidePanels();
@@ -800,12 +808,12 @@ export default function App() {
         setSftpAutoConnectRequest((current) => current + 1);
         setSftpOpen(true);
         setNotice(
-          `已导入「${result.connection.alias}」，正在打开 SFTP；如为首次连接，请在弹窗中确认网关主机密钥。`,
+          `已导入「${result.connection.alias}」，正在打开 SFTP；可点「打开终端」复用同一 SSH 会话。`,
         );
       } else {
         openConnection(result.connection);
         setNotice(
-          `已导入「${result.connection.alias}」，正在打开终端；如为首次连接，请在弹窗中确认网关主机密钥。`,
+          `已导入「${result.connection.alias}」，正在打开终端；可点工具栏文件图标打开同一会话的 SFTP。`,
         );
       }
     },
@@ -1163,6 +1171,7 @@ export default function App() {
                           splitPane(tab.id, pane.id, "column")
                         }
                         onClosePane={() => closePane(tab.id, pane.id)}
+                        onOpenSftp={openSftpFor}
                       />
                     </Fragment>
                   );
@@ -1230,6 +1239,13 @@ export default function App() {
             autoConnectRequest={sftpAutoConnectRequest}
             open={sftpOpen}
             onClose={() => setSftpOpen(false)}
+            onOpenTerminal={(connectionId) => {
+              const connection = connectionById.get(connectionId);
+              if (connection) {
+                setSftpOpen(false);
+                openConnection(connection);
+              }
+            }}
           />
         </KeepMounted>
         <KeepMounted open={accessClientOpen}>
