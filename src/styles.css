@@ -1985,6 +1985,54 @@ body.is-resizing-panes-column * {
   cursor: not-allowed;
 }
 
+.app-context-menu {
+  position: fixed;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  min-width: 168px;
+  padding: 4px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: color-mix(in oklab, var(--popover) 98%, transparent);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+}
+
+.app-context-menu button {
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.app-context-menu button:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.app-context-menu button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.app-context-menu button.is-danger {
+  color: var(--danger);
+}
+
+.app-context-menu button.is-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.app-context-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+
 /* ---------- interactive auth ---------- */
 
 .auth-prompt-modal {

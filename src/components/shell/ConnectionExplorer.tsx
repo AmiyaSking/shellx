@@ -230,6 +230,7 @@ export default function ConnectionExplorer({
                       key={connection.id}
                       role="button"
                       tabIndex={0}
+                      data-connection-id={connection.id}
                       onClick={() => onOpen(connection)}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {

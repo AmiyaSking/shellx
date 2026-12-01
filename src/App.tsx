@@ -11,6 +11,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { Plus, SquareTerminal } from "lucide-react";
 import { api, isTauri, type CloseAction } from "./lib/api";
+import { readClipboardText, writeClipboardText } from "./lib/clipboard";
 import { comboFromEvent, SHORTCUT_ACTIONS } from "./lib/hotkeys";
 import {
   loadSettings,
@@ -30,6 +31,9 @@ import type {
 import { loadWorkspace, saveWorkspace } from "./lib/workspace";
 import AccessClientImportDrawer from "./components/AccessClientImportDrawer";
 import AuditDrawer from "./components/AuditDrawer";
+import AppContextMenu, {
+  type ContextMenuEntry,
+} from "./components/AppContextMenu";
 import AuthPromptDialog from "./components/AuthPromptDialog";
 import CloseConfirmDialog from "./components/CloseConfirmDialog";
 import ConfirmDialog from "./components/ConfirmDialog";
@@ -105,6 +109,14 @@ function buildRestoredWorkspace(
   };
 }
 
+interface ContextMenuState {
+  x: number;
+  y: number;
+  connection: Connection | null;
+  editable: HTMLElement | null;
+  selection: string;
+}
+
 export default function App() {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [tabs, setTabs] = useState<TerminalTab[]>([]);
@@ -137,6 +149,7 @@ export default function App() {
   const [closePrompt, setClosePrompt] = useState<number | null>(null);
   /** Connection awaiting a styled delete confirmation. */
   const [pendingDelete, setPendingDelete] = useState<Connection | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [startMinimizedReady, setStartMinimizedReady] = useState(!isTauri());
@@ -224,6 +237,44 @@ export default function App() {
     () => new Map(connections.map((connection) => [connection.id, connection])),
     [connections],
   );
+
+  // Replaces the WebView context menu; the terminal prevents the event and
+  // renders its own menu, so that path is left alone.
+  useEffect(() => {
+    const onContextMenu = (event: MouseEvent) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const connectionId = target?.closest<HTMLElement>("[data-connection-id]")
+        ?.dataset.connectionId;
+      const editable =
+        target?.closest<HTMLElement>(
+          "input, textarea, [contenteditable='true']",
+        ) ?? null;
+      let selection = "";
+      if (
+        editable instanceof HTMLInputElement ||
+        editable instanceof HTMLTextAreaElement
+      ) {
+        const start = editable.selectionStart ?? 0;
+        const end = editable.selectionEnd ?? 0;
+        selection = editable.value.slice(start, end);
+      } else {
+        selection = window.getSelection()?.toString() ?? "";
+      }
+      setContextMenu({
+        x: event.clientX,
+        y: event.clientY,
+        connection: connectionId
+          ? (connectionById.get(connectionId) ?? null)
+          : null,
+        editable,
+        selection,
+      });
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, [connectionById]);
 
   const refreshConnections = useCallback(async (): Promise<Connection[]> => {
     try {
@@ -728,6 +779,114 @@ export default function App() {
     },
     [refreshConnections, refreshMcpInfo, tabs],
   );
+
+  const copyContextSelection = useCallback((text: string) => {
+    void writeClipboardText(text);
+  }, []);
+
+  const cutContextSelection = useCallback((editable: HTMLElement | null) => {
+    if (!editable) return;
+    editable.focus();
+    document.execCommand("cut");
+  }, []);
+
+  const pasteIntoContextTarget = useCallback(
+    async (editable: HTMLElement | null) => {
+      if (!editable) return;
+      const text = await readClipboardText();
+      if (!text) return;
+      if (
+        editable instanceof HTMLInputElement ||
+        editable instanceof HTMLTextAreaElement
+      ) {
+        editable.focus();
+        const start = editable.selectionStart ?? editable.value.length;
+        const end = editable.selectionEnd ?? editable.value.length;
+        editable.setRangeText(text, start, end, "end");
+        editable.dispatchEvent(new Event("input", { bubbles: true }));
+        return;
+      }
+      editable.focus();
+      document.execCommand("insertText", false, text);
+    },
+    [],
+  );
+
+  const selectAllInContextTarget = useCallback(
+    (editable: HTMLElement | null) => {
+      if (!editable) return;
+      editable.focus();
+      if (
+        editable instanceof HTMLInputElement ||
+        editable instanceof HTMLTextAreaElement
+      ) {
+        editable.select();
+      } else {
+        document.execCommand("selectAll");
+      }
+    },
+    [],
+  );
+
+  const contextMenuItems = useMemo<ContextMenuEntry[]>(() => {
+    if (!contextMenu) return [];
+    const { selection } = contextMenu;
+    if (contextMenu.connection) {
+      const connection = contextMenu.connection;
+      return [
+        { label: "打开终端", onSelect: () => openConnection(connection) },
+        {
+          label: "编辑连接",
+          onSelect: () => setConnectionEditor({ mode: "edit", connection }),
+        },
+        {
+          label: "复制连接",
+          onSelect: () => void handleDuplicateConnection(connection),
+        },
+        "separator",
+        {
+          label: "删除连接",
+          danger: true,
+          onSelect: () => setPendingDelete(connection),
+        },
+      ];
+    }
+    const editable = contextMenu.editable;
+    if (editable) {
+      return [
+        {
+          label: "剪切",
+          disabled: !selection,
+          onSelect: () => cutContextSelection(editable),
+        },
+        {
+          label: "复制",
+          disabled: !selection,
+          onSelect: () => copyContextSelection(selection),
+        },
+        {
+          label: "粘贴",
+          onSelect: () => void pasteIntoContextTarget(editable),
+        },
+        "separator",
+        { label: "全选", onSelect: () => selectAllInContextTarget(editable) },
+      ];
+    }
+    if (selection) {
+      return [
+        { label: "复制", onSelect: () => copyContextSelection(selection) },
+      ];
+    }
+    return [];
+  }, [
+    contextMenu,
+    copyContextSelection,
+    cutContextSelection,
+    handleDuplicateConnection,
+    openConnection,
+    pasteIntoContextTarget,
+    selectAllInContextTarget,
+  ]);
 
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? null;
   const activePane = activeTab
@@ -1410,6 +1569,15 @@ export default function App() {
           onOpenSettings={openSettings}
           onToggleExplorer={toggleExplorer}
         />
+
+        {contextMenu && contextMenuItems.length > 0 && (
+          <AppContextMenu
+            x={contextMenu.x}
+            y={contextMenu.y}
+            items={contextMenuItems}
+            onClose={() => setContextMenu(null)}
+          />
+        )}
       </div>
     </TooltipProvider>
   );
