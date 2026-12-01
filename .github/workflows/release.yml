@@ -24,12 +24,14 @@ jobs:
         include:
           - name: Windows (msi + nsis)
             platform: windows-latest
+            timeout: 40
             args: ""
           - name: macOS (universal dmg)
             platform: macos-latest
+            timeout: 90
             args: --target universal-apple-darwin
     runs-on: ${{ matrix.platform }}
-    timeout-minutes: ${{ matrix.platform == 'windows-latest' && 40 || 90 }}
+    timeout-minutes: ${{ matrix.timeout }}
 
     steps:
       - name: Checkout
