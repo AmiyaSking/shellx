@@ -153,13 +153,27 @@ export default function SftpDrawer({
     setAutoConnectPending(true);
   }, [autoConnectRequest, connections, initialConnectionId, open]);
 
+  const selectedIsAccessClient = connections.some(
+    (connection) =>
+      connection.id === connectionId &&
+      connection.tags.includes("accessclient"),
+  );
+
   const connect = useCallback(async () => {
     if (!connectionId) return;
-    if (sessionRef.current) {
-      setNotice("当前 SFTP 连接仍然有效；需要重连请先断开。");
-      return;
-    }
     const seq = ++connectSeq.current;
+    if (sessionRef.current) {
+      // AccessClient tokens are single-use: reconnecting would try to spend
+      // the same token again and fail. Normal connections keep the original
+      // close-and-reconnect behaviour.
+      if (selectedIsAccessClient) {
+        setNotice("当前 SFTP 连接仍然有效；需要重连请先断开。");
+        return;
+      }
+      void api.sftpClose(sessionRef.current).catch(() => {});
+      sessionRef.current = null;
+      setSessionId(null);
+    }
     setConnecting(true);
     setError(null);
     setNotice(null);
@@ -202,7 +216,7 @@ export default function SftpDrawer({
     } finally {
       if (seq === connectSeq.current) setConnecting(false);
     }
-  }, [connectionId]);
+  }, [connectionId, selectedIsAccessClient]);
 
   const disconnect = useCallback(async () => {
     const session = sessionRef.current;
@@ -530,12 +544,22 @@ export default function SftpDrawer({
           </select>
           <Button
             size="sm"
-            disabled={!connectionId || connecting || Boolean(sessionId)}
+            disabled={
+              !connectionId ||
+              connecting ||
+              (selectedIsAccessClient && Boolean(sessionId))
+            }
             onClick={() => void connect()}
           >
-            {connecting ? "连接中…" : sessionId ? "已连接" : "连接"}
+            {connecting
+              ? "连接中…"
+              : sessionId
+                ? selectedIsAccessClient
+                  ? "已连接"
+                  : "重新连接"
+                : "连接"}
           </Button>
-          {sessionId && (
+          {selectedIsAccessClient && sessionId && (
             <Button
               size="sm"
               variant="outline"
@@ -552,6 +576,9 @@ export default function SftpDrawer({
             >
               打开终端
             </Button>
+          )}
+          {!selectedIsAccessClient && sessionId && (
+            <span className="mini-badge mcp-standard_controlled">已连接</span>
           )}
         </div>
 
