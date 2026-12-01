@@ -157,6 +157,53 @@ export interface AuditEntry {
   exitCode?: number | null;
   durationMs?: number | null;
   detail: string;
+  operation?: string | null;
+  tool?: string | null;
+  outcome?: string | null;
+  target?: string | null;
+  sessionId?: string | null;
+  clientName?: string | null;
+  clientVersion?: string | null;
+  mcpSessionId?: string | null;
+  ruleId?: string | null;
+  reasons?: string[];
+}
+
+export interface AuditQuery {
+  from?: string | null;
+  to?: string | null;
+  sources?: AuditSource[];
+  environments?: Environment[];
+  actions?: PolicyAction[];
+  approvals?: ApprovalDecision[];
+  risks?: RiskLevel[];
+  operations?: string[];
+  tools?: string[];
+  outcomes?: string[];
+  connectionIds?: string[];
+  clients?: string[];
+  keyword?: string | null;
+  cursor?: string | null;
+  limit?: number;
+}
+
+export interface AuditFacets {
+  sources: Record<string, number>;
+  environments: Record<string, number>;
+  actions: Record<string, number>;
+  approvals: Record<string, number>;
+  risks: Record<string, number>;
+  operations: Record<string, number>;
+  outcomes: Record<string, number>;
+  clients: Record<string, number>;
+}
+
+export interface AuditPage {
+  entries: AuditEntry[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  matched: number;
+  facets: AuditFacets;
 }
 
 export interface SessionInfo {

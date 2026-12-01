@@ -171,7 +171,7 @@ export default function AppRail({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <RailButton label="审计日志" active={auditOpen} onClick={onOpenAudit}>
+      <RailButton label="审计日志" active={auditOpen} onClick={() => onOpenAudit()}>
         <History className="size-4" />
       </RailButton>
 

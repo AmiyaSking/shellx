@@ -6,6 +6,9 @@ import type {
   AccessClientPending,
   ApprovalRequest,
   AuditEntry,
+  AuditFacets,
+  AuditPage,
+  AuditQuery,
   CommandOutcome,
   CommandRequest,
   CommandResult,
@@ -118,6 +121,16 @@ export const api = {
     isTauri()
       ? invoke<AuditEntry[]>("list_audit_entries", { limit })
       : mock.listAuditEntries(limit),
+
+  queryAudit: (query: AuditQuery): Promise<AuditPage> =>
+    isTauri()
+      ? invoke<AuditPage>("query_audit", { query })
+      : mock.queryAudit(query),
+
+  exportAuditQuery: (query: AuditQuery, path: string): Promise<number> =>
+    isTauri()
+      ? invoke<number>("export_audit_query", { query, path })
+      : Promise.resolve(0),
 
   pruneAudit: (days: number): Promise<number> =>
     isTauri() ? invoke<number>("prune_audit", { days }) : Promise.resolve(0),
@@ -939,6 +952,54 @@ function mockSftpStore(path: string, entries: SftpEntry[]): void {
   mockSftpOverrides.set(normalizeMockPath(path), entries);
 }
 
+function auditDerived(entry: AuditEntry): {
+  operation: string;
+  outcome: string;
+} {
+  const operation =
+    entry.operation ??
+    (entry.command
+      ? "command.exec"
+      : entry.detail.includes("SFTP")
+        ? "sftp"
+        : entry.detail.includes("转发")
+          ? "forward"
+          : entry.detail.includes("终端")
+            ? "terminal"
+            : "system");
+  const outcome =
+    entry.outcome ??
+    (entry.action === "block"
+      ? entry.approval === "rejected"
+        ? "rejected"
+        : "blocked"
+      : entry.action === "require_approval" && !entry.approval
+        ? "pending"
+        : entry.exitCode != null
+          ? entry.exitCode === 0
+            ? "success"
+            : "failed"
+          : "allowed");
+  return { operation, outcome };
+}
+
+function emptyAuditFacets(): AuditFacets {
+  return {
+    sources: {},
+    environments: {},
+    actions: {},
+    approvals: {},
+    risks: {},
+    operations: {},
+    outcomes: {},
+    clients: {},
+  };
+}
+
+function bumpFacet(map: Record<string, number>, key?: string | null): void {
+  if (key) map[key] = (map[key] ?? 0) + 1;
+}
+
 const mock = {
   async listConnections() {
     return [...mockState.connections];
@@ -1135,6 +1196,115 @@ const mock = {
 
   async listAuditEntries(limit: number) {
     return mockState.audit.slice(0, limit);
+  },
+
+  async queryAudit(query: AuditQuery): Promise<AuditPage> {
+    const keyword = query.keyword?.trim().toLowerCase();
+    const from = query.from ? Date.parse(query.from) : null;
+    const to = query.to ? Date.parse(query.to) : null;
+    const matches = mockState.audit.filter((entry) => {
+      const time = Date.parse(entry.timestamp);
+      if (from !== null && time < from) return false;
+      if (to !== null && time > to) return false;
+      if (query.sources?.length && !query.sources.includes(entry.source)) {
+        return false;
+      }
+      if (
+        query.environments?.length &&
+        (!entry.environment || !query.environments.includes(entry.environment))
+      ) {
+        return false;
+      }
+      if (query.actions?.length && !query.actions.includes(entry.action)) {
+        return false;
+      }
+      if (
+        query.approvals?.length &&
+        (!entry.approval || !query.approvals.includes(entry.approval))
+      ) {
+        return false;
+      }
+      if (
+        query.risks?.length &&
+        (!entry.risk || !query.risks.includes(entry.risk))
+      ) {
+        return false;
+      }
+      const derived = auditDerived(entry);
+      if (
+        query.operations?.length &&
+        !query.operations.includes(derived.operation)
+      ) {
+        return false;
+      }
+      if (query.outcomes?.length && !query.outcomes.includes(derived.outcome)) {
+        return false;
+      }
+      if (query.tools?.length && (!entry.tool || !query.tools.includes(entry.tool))) {
+        return false;
+      }
+      if (
+        query.connectionIds?.length &&
+        (!entry.connectionId || !query.connectionIds.includes(entry.connectionId))
+      ) {
+        return false;
+      }
+      if (
+        query.clients?.length &&
+        (!entry.clientName || !query.clients.includes(entry.clientName))
+      ) {
+        return false;
+      }
+      if (keyword) {
+        const haystack = [
+          entry.connectionAlias,
+          entry.command,
+          entry.detail,
+          derived.operation,
+          entry.tool,
+          entry.target,
+          entry.clientName,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(keyword)) return false;
+      }
+      return true;
+    });
+    const sorted = [...matches].sort(
+      (left, right) => Date.parse(right.timestamp) - Date.parse(left.timestamp),
+    );
+    const facets = emptyAuditFacets();
+    for (const entry of sorted) {
+      const derived = auditDerived(entry);
+      bumpFacet(facets.sources, entry.source);
+      bumpFacet(facets.environments, entry.environment);
+      bumpFacet(facets.actions, entry.action);
+      bumpFacet(facets.approvals, entry.approval);
+      bumpFacet(facets.risks, entry.risk);
+      bumpFacet(facets.operations, derived.operation);
+      bumpFacet(facets.outcomes, derived.outcome);
+      bumpFacet(facets.clients, entry.clientName);
+    }
+    const limit = Math.min(Math.max(query.limit ?? 200, 1), 500);
+    let start = 0;
+    if (query.cursor) {
+      const index = sorted.findIndex(
+        (entry) => `${entry.timestamp}|${entry.id}` === query.cursor,
+      );
+      if (index >= 0) start = index + 1;
+    }
+    const page = sorted.slice(start, start + limit);
+    const hasMore = start + limit < sorted.length;
+    const last = page[page.length - 1];
+    return {
+      entries: page,
+      nextCursor: hasMore && last ? `${last.timestamp}|${last.id}` : null,
+      hasMore,
+      matched: sorted.length,
+      facets,
+    };
   },
 
   async pruneAudit(_days: number) {

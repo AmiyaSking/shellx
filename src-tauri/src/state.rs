@@ -14,9 +14,9 @@ use crate::forwards::{ForwardRule, ForwardRuleInput, ForwardStore};
 use crate::mcp;
 use crate::mcp_access::{AccessLevel, Capability, McpPolicy};
 use crate::models::{
-    ApprovalDecision, ApprovalRequest, AuditEntry, AuditSource, AuthKind, AuthMethod,
-    CommandOutcome, CommandRequest, CommandResult, Connection, ConnectionInput, HostKeyTrust,
-    McpServerInfo, PolicyAction, PolicyDecision, RiskLevel, SessionInfo,
+    ApprovalDecision, ApprovalRequest, AuditEntry, AuditPage, AuditQuery, AuditSource, AuthKind,
+    AuthMethod, CommandOutcome, CommandRequest, CommandResult, Connection, ConnectionInput,
+    HostKeyTrust, McpServerInfo, PolicyAction, PolicyDecision, RiskLevel, SessionInfo,
 };
 use crate::policy::PolicyEngine;
 use crate::redaction::{self, Redactor};
@@ -145,17 +145,21 @@ impl AppState {
             redactor: Arc::new(RwLock::new(Redactor::with_custom(&redaction_patterns))),
             redaction_path,
         };
-        let _ = state.audit.log(make_audit(
-            AuditSource::System,
-            None,
-            None,
-            None,
-            PolicyAction::Allow,
-            None,
-            None,
-            None,
-            "ShellX 核心启动",
-        ));
+        let _ = state.audit.log(
+            make_audit(
+                AuditSource::System,
+                None,
+                None,
+                None,
+                PolicyAction::Allow,
+                None,
+                None,
+                None,
+                "ShellX 核心启动",
+            )
+            .with_operation("system.start")
+            .with_outcome("success"),
+        );
         Ok(state)
     }
 
@@ -674,17 +678,22 @@ impl AppState {
                     source: request.source,
                     requested_at: Utc::now().to_rfc3339(),
                 };
-                self.audit.log(make_audit(
-                    request.source,
-                    Some(&connection),
-                    Some(request.command.clone()),
-                    Some(decision.risk),
-                    PolicyAction::RequireApproval,
-                    None,
-                    None,
-                    None,
-                    "等待人工审批",
-                ))?;
+                self.audit.log(
+                    make_audit(
+                        request.source,
+                        Some(&connection),
+                        Some(request.command.clone()),
+                        Some(decision.risk),
+                        PolicyAction::RequireApproval,
+                        None,
+                        None,
+                        None,
+                        "等待人工审批",
+                    )
+                    .with_operation("approval.requested")
+                    .with_outcome("pending")
+                    .with_reasons(decision.reasons.clone()),
+                )?;
                 lock(&self.approvals)?.insert(
                     approval.id.clone(),
                     PendingApproval {
@@ -700,17 +709,22 @@ impl AppState {
             }
             PolicyAction::Block => {
                 let message = decision.reasons.join("；");
-                let entry = self.audit.log(make_audit(
-                    request.source,
-                    Some(&connection),
-                    Some(request.command.clone()),
-                    Some(decision.risk),
-                    PolicyAction::Block,
-                    None,
-                    None,
-                    None,
-                    message.clone(),
-                ))?;
+                let entry = self.audit.log(
+                    make_audit(
+                        request.source,
+                        Some(&connection),
+                        Some(request.command.clone()),
+                        Some(decision.risk),
+                        PolicyAction::Block,
+                        None,
+                        None,
+                        None,
+                        message.clone(),
+                    )
+                    .with_operation("command.exec")
+                    .with_outcome("blocked")
+                    .with_reasons(decision.reasons.clone()),
+                )?;
                 Ok(CommandStart::Ready(CommandOutcome::Blocked {
                     decision,
                     audit_id: entry.id,
@@ -785,17 +799,23 @@ impl AppState {
 
         if !approve {
             let reason = rejection_reason.to_string();
-            let entry = self.audit.log(make_audit(
-                pending.source,
-                Some(&connection),
-                Some(command),
-                Some(pending.request.risk),
-                PolicyAction::Block,
-                Some(ApprovalDecision::Rejected),
-                None,
-                None,
-                reason.clone(),
-            ))?;
+            let entry = self.audit.log(
+                make_audit(
+                    pending.source,
+                    Some(&connection),
+                    Some(command),
+                    Some(pending.request.risk),
+                    PolicyAction::Block,
+                    Some(ApprovalDecision::Rejected),
+                    None,
+                    None,
+                    reason.clone(),
+                )
+                .with_operation("approval.resolved")
+                .with_outcome("rejected")
+                .with_rule("approval-rejected")
+                .with_reasons(vec![reason.clone()]),
+            )?;
             let decision = PolicyDecision {
                 action: PolicyAction::Block,
                 risk: pending.request.risk,
@@ -813,17 +833,22 @@ impl AppState {
             self.evaluate_command(&connection, pending.source, &command)?;
         if decision.action == PolicyAction::Block {
             let message = decision.reasons.join("；");
-            let entry = self.audit.log(make_audit(
-                pending.source,
-                Some(&connection),
-                Some(command),
-                Some(decision.risk),
-                PolicyAction::Block,
-                Some(ApprovalDecision::Approved),
-                None,
-                None,
-                format!("审批通过，但重新判定后仍被拦截：{message}"),
-            ))?;
+            let entry = self.audit.log(
+                make_audit(
+                    pending.source,
+                    Some(&connection),
+                    Some(command),
+                    Some(decision.risk),
+                    PolicyAction::Block,
+                    Some(ApprovalDecision::Approved),
+                    None,
+                    None,
+                    format!("审批通过，但重新判定后仍被拦截：{message}"),
+                )
+                .with_operation("approval.resolved")
+                .with_outcome("blocked")
+                .with_reasons(decision.reasons.clone()),
+            )?;
             return Ok(CommandOutcome::Blocked {
                 decision,
                 audit_id: entry.id,
@@ -901,6 +926,27 @@ impl AppState {
 
     pub fn list_audit(&self, limit: usize) -> Vec<AuditEntry> {
         self.audit.recent(limit)
+    }
+
+    pub fn query_audit(&self, query: &AuditQuery) -> Result<AuditPage, String> {
+        self.audit.query(query)
+    }
+
+    pub fn export_audit_query(
+        &self,
+        query: &AuditQuery,
+        path: &std::path::Path,
+    ) -> Result<usize, String> {
+        self.audit.export_query(query, path)
+    }
+
+    pub fn set_mcp_client(&self, name: &str, version: Option<&str>) {
+        self.audit
+            .set_client(name, version.map(str::to_string));
+    }
+
+    pub fn set_current_mcp_tool(&self, tool: Option<&str>) {
+        self.audit.set_current_tool(tool.map(str::to_string));
     }
 
     pub fn prune_audit(&self, days: u32) -> Result<usize, String> {
@@ -1150,17 +1196,22 @@ impl AppState {
             Ok(started) => started,
             Err(error) => {
                 let detail = format!("命令执行失败：{error}");
-                let _ = self.audit.log(make_audit(
-                    source,
-                    Some(&connection),
-                    Some(command.clone()),
-                    Some(decision.risk),
-                    PolicyAction::Block,
-                    approval,
-                    None,
-                    Some(started.elapsed().as_millis() as u64),
-                    detail.clone(),
-                ));
+                let _ = self.audit.log(
+                    make_audit(
+                        source,
+                        Some(&connection),
+                        Some(command.clone()),
+                        Some(decision.risk),
+                        PolicyAction::Block,
+                        approval,
+                        None,
+                        Some(started.elapsed().as_millis() as u64),
+                        detail.clone(),
+                    )
+                    .with_operation("command.exec")
+                    .with_outcome("failed")
+                    .with_reasons(decision.reasons.clone()),
+                );
                 return Err(detail);
             }
         };
@@ -1212,7 +1263,7 @@ impl AppState {
                     }
                     let result = CommandResult {
                         id: Uuid::new_v4().to_string(),
-                        session_id: task_session_id,
+                        session_id: task_session_id.clone(),
                         connection_id: connection.id.clone(),
                         connection_alias: connection.alias.clone(),
                         environment: connection.environment,
@@ -1231,17 +1282,27 @@ impl AppState {
                     } else {
                         "命令执行完成（SSH exec）"
                     };
-                    let _ = audit.log(make_audit(
-                        source,
-                        Some(&connection),
-                        Some(command),
-                        Some(decision.risk),
-                        PolicyAction::Allow,
-                        approval,
-                        exit_code,
-                        Some(duration_ms),
-                        detail,
-                    ));
+                    let _ = audit.log(
+                        make_audit(
+                            source,
+                            Some(&connection),
+                            Some(command),
+                            Some(decision.risk),
+                            PolicyAction::Allow,
+                            approval,
+                            exit_code,
+                            Some(duration_ms),
+                            detail,
+                        )
+                        .with_operation("command.exec")
+                        .with_outcome(if exit_code == Some(0) {
+                            "success"
+                        } else {
+                            "failed"
+                        })
+                        .with_session(task_session_id)
+                        .with_reasons(decision.reasons.clone()),
+                    );
                     Ok(CommandOutcome::Completed { result })
                 }
                 Err(error) => {
@@ -1253,17 +1314,23 @@ impl AppState {
                             None,
                         );
                     }
-                    let _ = audit.log(make_audit(
-                        source,
-                        Some(&connection),
-                        Some(command),
-                        Some(decision.risk),
-                        PolicyAction::Block,
-                        approval,
-                        None,
-                        Some(duration_ms),
-                        detail.clone(),
-                    ));
+                    let _ = audit.log(
+                        make_audit(
+                            source,
+                            Some(&connection),
+                            Some(command),
+                            Some(decision.risk),
+                            PolicyAction::Block,
+                            approval,
+                            None,
+                            Some(duration_ms),
+                            detail.clone(),
+                        )
+                        .with_operation("command.exec")
+                        .with_outcome("failed")
+                        .with_session(task_session_id)
+                        .with_reasons(decision.reasons.clone()),
+                    );
                     Err(detail)
                 }
             };
@@ -1350,5 +1417,15 @@ fn make_audit(
         exit_code,
         duration_ms,
         detail: detail.into(),
+        operation: None,
+        tool: None,
+        outcome: None,
+        target: None,
+        session_id: None,
+        client_name: None,
+        client_version: None,
+        mcp_session_id: None,
+        rule_id: None,
+        reasons: Vec::new(),
     }
 }

@@ -117,7 +117,20 @@ pub async fn handle_request(
     let id = id?;
 
     match method {
-        "initialize" => Some(ok_response(id, initialize_result(&request))),
+        "initialize" => {
+            if let Some(client) = request
+                .get("params")
+                .and_then(|params| params.get("clientInfo"))
+            {
+                let name = client
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("MCP Client");
+                let version = client.get("version").and_then(Value::as_str);
+                state.set_mcp_client(name, version);
+            }
+            Some(ok_response(id, initialize_result(&request)))
+        }
         "ping" => Some(ok_response(id, json!({}))),
         "tools/list" => match state.mcp_policy() {
             Ok(policy) => Some(ok_response(
@@ -205,7 +218,10 @@ async fn call_tool(
         return error_response(id, -32603, format!("无法刷新本地配置：{error}"));
     }
 
-    match mcp::dispatch_tool(state, services, name, arguments).await {
+    state.set_current_mcp_tool(Some(name));
+    let result = mcp::dispatch_tool(state, services, name, arguments).await;
+    state.set_current_mcp_tool(None);
+    match result {
         Ok(value) => tool_result(id, value, false),
         Err(message) => tool_result(id, Value::String(message), true),
     }

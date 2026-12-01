@@ -187,6 +187,8 @@ pub fn run() {
             commands::run_command,
             commands::resolve_approval,
             commands::list_audit_entries,
+            commands::query_audit,
+            commands::export_audit_query,
             commands::prune_audit,
             commands::export_audit,
             commands::get_redaction_rules,

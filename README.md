@@ -31,7 +31,8 @@ ShellX 面向两类使用者：
 | 主机密钥校验 | ✅ 已实现 | 首次连接必须确认指纹；密钥变更直接拒绝；可移除旧密钥 |
 | 连接超时与取消 | ✅ 已实现 | 最长 120 秒（含 2FA 等待），连接中可取消 |
 | 策略引擎（风险分级 + 环境矩阵） | ✅ 已实现 | Rust 侧执行，含命令链/替换/启动器解析与单元测试 |
-| 审批弹窗、输出脱敏、审计日志 | ✅ 已实现 | 审批可修改命令；PTY 连接/断开/失败也写入审计 |
+| 审批弹窗、输出脱敏、审计日志 | ✅ 已实现 | 审批可修改命令；PTY 连接/断开/失败也写入审计；审计工作台合并桌面端与 MCP/Agent 记录 |
+| 审计工作台 | ✅ 已实现 | 主内容区页面；时间/来源/MCP 客户端/环境/连接/操作/结果/风险/判定筛选，详情面板与按筛选导出 |
 | 终端搜索 / 链接 / Unicode / GPU 渲染 | ✅ 已实现 | Search / WebLinks / Unicode11 / WebGL addon |
 | 同主机多开、标签快捷键、动态标题 | ✅ 已实现 | “+” 或 `Ctrl+Shift+T` 复制会话 |
 | 终端响铃提示 | ✅ 已实现 | 后台标签显示提示点 |
@@ -66,11 +67,13 @@ ShellX 面向两类使用者：
 3. 连接成功后进入真实交互式 shell；窗口缩放会同步远端 PTY 尺寸。
 4. 连接中可点击 **取消**；断线后点击 **重新连接**。
 5. 密钥变更时会拒绝连接，并提供「移除该主机密钥并重试」入口。
-6. 点击左侧审计图标（或 `Ctrl+Shift+P` 搜索「审计日志」）查看连接、断开、失败记录。
+6. 点击左侧审计图标（或 `Ctrl+Shift+P` 搜索「审计日志」）打开审计工作台，查看连接、命令、审批、SFTP、转发以及 MCP/Agent 记录。
 
 浏览器 Mock 模式主要用于预览 UI 和策略/审批流程，不建立任何网络连接。
 
 窗口采用工作台布局：左侧 48px 图标栏固定，连接面板可通过底部按钮或 `Ctrl+Shift+B` 收起；`Ctrl+Shift+P` 打开命令面板，可搜索连接、切换标签页，或执行新建、导入、SFTP、转发、MCP、审计和设置等操作。MCP 权限与客户端配置收在左侧盾牌图标菜单和底栏 MCP 状态里。
+
+审计工作台打开时会自动收起连接面板，在主内容区展示：顶部切换时间范围、搜索、实时刷新与导出；左侧按来源、MCP 客户端、环境、连接、操作、结果、风险、判定/审批筛选；点击表格行查看完整命令/路径、策略原因、审批、会话与原始 JSON；导出会按当前筛选条件生成 JSONL。
 
 窗口使用无边框自定义标题栏：最小化、最大化/还原和关闭按钮位于右上角命令搜索右侧；拖动顶部图标栏、连接面板标题或标签栏空白处可以移动窗口，窗口四边和四角可拖动缩放。抽屉以右侧 Sheet 滑入滑出，弹窗使用统一的遮罩、模糊与进入动画，并支持 `prefers-reduced-motion`。固定选项的单选控件（主题、环境分级、认证方式、MCP 授权、编码、转发类型、权限等级等）统一为胶囊分段控件，支持方向键切换；布尔设置（光标闪烁、粘贴确认、选中即复制、旧算法、Agent 转发、自动转发、MCP 工具开关等）统一为胶囊开关。
 
@@ -101,7 +104,7 @@ URL 使用系统默认浏览器打开（通过 Tauri opener 插件）。终端�
 Tauri Frontend (React + TS + Tailwind CSS v4 + shadcn/ui + xterm.js)
   ├─ components/shell   图标栏 / 连接面板 / 命令面板 / 状态栏
   ├─ components/ui      shadcn/ui（Radix）组件
-  ├─ 连接管理器 / 终端工作台 / 审批弹窗 / 审计面板
+  ├─ 连接管理器 / 终端工作台 / 审批弹窗 / 审计工作台
   └─ src/lib/api.ts  ── Tauri invoke ──┐
                                        v
 Tauri Backend / Local Core (Rust)
@@ -110,7 +113,7 @@ Tauri Backend / Local Core (Rust)
   ├─ policy.rs         风险规则 / 手动终端环境矩阵 / Agent 命令判定
   ├─ mcp_access.rs     可配置 MCP 权限模型（继承 / 可见性 / 确认 / 工具）
   ├─ redaction.rs      输出敏感信息脱敏
-  ├─ audit.rs          JSONL 审计 + 内存环形缓冲
+  ├─ audit.rs          JSONL 审计 / 查询 / 筛选 / 环形缓冲
   ├─ connections.rs    连接配置持久化（不含凭据）
   ├─ vault.rs          凭据保险库（系统凭据存储 + 内存缓存）
   ├─ ssh.rs            russh 连接 / 主机密钥 / Agent / 跳板机 / PTY 通道
@@ -137,7 +140,7 @@ shellx/
 ├─ src/                      React 前端
 │  ├─ components/shell/      图标栏 / 连接面板 / 命令面板 / 状态栏 / 窗口控件
 │  ├─ components/ui/         shadcn/ui（Radix）组件
-│  ├─ components/            TerminalPane / HostKeyDialog / 审批 / 审计 / 连接弹窗
+│  ├─ components/            TerminalPane / HostKeyDialog / 审批 / 审计工作台 / 连接弹窗
 │  ├─ lib/api.ts             Tauri 调用封装 + 浏览器 Mock 后端
 │  ├─ lib/types.ts           与 Rust serde 模型对应的类型
 │  ├─ index.css              Tailwind v4 + shadcn 主题 tokens
@@ -239,7 +242,7 @@ Tauri 应用数据目录（标识符 `com.shellx.app`）下：
 - `connections.json`：连接元数据（不含密码/私钥内容）
 - `mcp_policy.json`：MCP 权限策略（可见范围、访问级别、确认阈值、能力上限、工具开关）
 - `known_hosts`：ShellX 自己的主机密钥信任库（不修改 OpenSSH 的 `~/.ssh/known_hosts`）
-- `audit/audit-YYYY-MM-DD.jsonl`：结构化审计日志
+- `audit/audit-YYYY-MM-DD.jsonl`：结构化审计日志（桌面端与 MCP 共享；审计工作台从磁盘合并读取，旧记录会自动推导操作类型与结果）
 - `sessions/YYYY-MM-DD/<session-id>.log`：开启「记录终端输出」后的原始 PTY 输出
 - `forwards.json`：端口转发规则
 
@@ -294,7 +297,7 @@ shellx --mcp-stdio --data-dir "$APPDATA/com.shellx.app"
 - `exec_command` 每次使用独立 SSH 连接，默认超时 30 秒（最大 600 秒），返回退出码、输出与是否截断；输出超过 256 KiB 会截断。
 - `exec_command` 传 `wait: false` 时立即返回 `sessionId`，命令在后台继续执行；随后可用 `read_output` 轮询 `running` / `exitCode`，用 `send_signal` 发送信号，用 `close_session` 终止。默认 `wait: true` 会等命令结束再返回完整结果。
 - 同一连接同一时间只运行一条命令；需要并行执行时请先在桌面端确认主机密钥并建立多个连接。
-- 主机密钥必须先在桌面端终端连接中确认；stdio 进程与桌面版共用 `known_hosts`、`connections.json` 与审计目录。
+- 主机密钥必须先在桌面端终端连接中确认；stdio 进程与桌面版共用 `known_hosts`、`connections.json` 与审计目录。MCP 调用产生的审计记录会写入共享 JSONL，审计工作台点「刷新」即可看到（可按来源、MCP 客户端、操作筛选）。
 - stdio 模式没有人工审批窗口：需要审批的命令会被**自动拒绝**并写入审计日志，请先在桌面端批准执行或改用低风险命令。
 - SFTP 工具遵循 MCP 权限策略：读取需要 `read`，写入/建目录/重命名需要 `write`，删除也按 `write` 处理。默认迁移后 dev 可写，staging/prod 的写操作会因确认阈值被 stdio 自动拒绝；可在权限页调整，或在连接上单独收紧 SFTP。
 - SFTP 单次读取默认 64 KiB、最大 512 KiB；单次写入最大 1 MiB；删除目录必须显式传 `recursive=true`。
@@ -344,7 +347,7 @@ Claude Code、Cursor、CodeBuddy Code CLI、ZCode、TRAE、VS Code、Windsurf、
 | --- | --- |
 | `shellx://sessions` | 当前命令会话元信息（JSON，含 `running` / `exitCode`） |
 | `shellx://sessions/{sessionId}/output` | 指定会话的缓冲输出（`text/plain`） |
-| `shellx://audit` | 最近 100 条审计记录（JSON） |
+| `shellx://audit` | 最近 100 条共享审计记录（JSON，包含桌面端与其他 MCP 进程） |
 
 资源通过 `resources/list` / `resources/templates/list` / `resources/read` 暴露；会话输出在写入缓冲前已完成脱敏，资源本身不包含凭据。
 

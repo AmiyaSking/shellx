@@ -3,8 +3,8 @@ use uuid::Uuid;
 
 use crate::auth_broker::AuthBroker;
 use crate::models::{
-    AuditEntry, AuditSource, CommandOutcome, CommandRequest, Connection, ConnectionInput,
-    HostKeyTrust, McpServerInfo, PolicyDecision, SessionInfo,
+    AuditEntry, AuditPage, AuditQuery, AuditSource, CommandOutcome, CommandRequest, Connection,
+    ConnectionInput, HostKeyTrust, McpServerInfo, PolicyDecision, SessionInfo,
 };
 use crate::notify;
 use crate::forwards::{
@@ -162,6 +162,23 @@ pub fn list_audit_entries(
     limit: Option<usize>,
 ) -> Result<Vec<AuditEntry>, String> {
     Ok(state.list_audit(limit.unwrap_or(100)))
+}
+
+#[tauri::command]
+pub fn query_audit(
+    state: State<'_, AppState>,
+    query: AuditQuery,
+) -> Result<AuditPage, String> {
+    state.query_audit(&query)
+}
+
+#[tauri::command]
+pub fn export_audit_query(
+    state: State<'_, AppState>,
+    query: AuditQuery,
+    path: String,
+) -> Result<usize, String> {
+    state.export_audit_query(&query, std::path::Path::new(&path))
 }
 
 /// Applies the retention window to the daily audit files; `0` keeps everything.
