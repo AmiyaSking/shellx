@@ -40,6 +40,7 @@ import ConfirmDialog from "./components/ConfirmDialog";
 import ConnectionDrawer from "./components/ConnectionDrawer";
 import ForwardDrawer from "./components/ForwardDrawer";
 import McpClientConfigDrawer from "./components/McpClientConfigDrawer";
+import McpMonitor from "./components/McpMonitor";
 import McpPolicyDrawer from "./components/McpPolicyDrawer";
 import SettingsDrawer from "./components/SettingsDrawer";
 import SftpDrawer from "./components/SftpDrawer";
@@ -123,6 +124,7 @@ export default function App() {
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
   const [auditFilter, setAuditFilter] = useState("");
+  const [mcpMonitorOpen, setMcpMonitorOpen] = useState(false);
   const [mcpPolicyOpen, setMcpPolicyOpen] = useState(false);
   const [mcpConfigOpen, setMcpConfigOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -157,7 +159,7 @@ export default function App() {
   const [explorerOpen, setExplorerOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const workspaceRestoredRef = useRef(false);
-  const explorerBeforeAudit = useRef<boolean | null>(null);
+  const explorerBeforeWorkspace = useRef<boolean | null>(null);
   const tabsRef = useRef<TerminalTab[]>(tabs);
 
   useEffect(() => {
@@ -381,17 +383,18 @@ export default function App() {
     return () => window.removeEventListener(SETTINGS_EVENT, handler);
   }, []);
 
-  const closeAudit = useCallback(() => {
+  const closeWorkspace = useCallback(() => {
     setAuditOpen(false);
-    if (explorerBeforeAudit.current !== null) {
-      setExplorerOpen(explorerBeforeAudit.current);
-      explorerBeforeAudit.current = null;
+    setMcpMonitorOpen(false);
+    if (explorerBeforeWorkspace.current !== null) {
+      setExplorerOpen(explorerBeforeWorkspace.current);
+      explorerBeforeWorkspace.current = null;
     }
   }, []);
 
   const selectTab = useCallback(
     (tabId: string) => {
-      closeAudit();
+      closeWorkspace();
       setActiveTabId(tabId);
       setTabs((current) =>
         current.map((tab) =>
@@ -399,7 +402,7 @@ export default function App() {
         ),
       );
     },
-    [closeAudit],
+    [closeWorkspace],
   );
 
   const focusPane = useCallback((tabId: string, paneId: string) => {
@@ -415,7 +418,7 @@ export default function App() {
 
   const createTab = useCallback(
     (connectionId: string) => {
-      closeAudit();
+      closeWorkspace();
       const pane: TerminalPaneState = { id: newPaneId(), connectionId };
       const tab: TerminalTab = {
         id: newTabId(),
@@ -428,12 +431,12 @@ export default function App() {
       setActiveTabId(tab.id);
       return tab.id;
     },
-    [closeAudit],
+    [closeWorkspace],
   );
 
   const openConnection = useCallback(
     (connection: Connection) => {
-      closeAudit();
+      closeWorkspace();
       const existing = tabs.find((tab) =>
         tab.panes.some((pane) => pane.connectionId === connection.id),
       );
@@ -446,7 +449,7 @@ export default function App() {
       }
       createTab(connection.id);
     },
-    [closeAudit, createTab, focusPane, tabs],
+    [closeWorkspace, createTab, focusPane, tabs],
   );
 
   const closeTab = useCallback((tabId: string) => {
@@ -938,6 +941,7 @@ export default function App() {
   // Native application menu (macOS menu bar) forwards the items that need
   // frontend state: Preferences, New Tab and Close Tab.
   useEffect(() => {
+    if (!isTauri()) return;
     const disposers: Array<() => void> = [];
     let disposed = false;
     const track = (promise: Promise<() => void>) => {
@@ -978,7 +982,7 @@ export default function App() {
   }, []);
 
   const closeSidePanels = useCallback(() => {
-    closeAudit();
+    closeWorkspace();
     setSettingsOpen(false);
     setAccessClientOpen(false);
     setForwardOpen(false);
@@ -986,7 +990,7 @@ export default function App() {
     setSftpAutoConnectRequest(0);
     setMcpPolicyOpen(false);
     setMcpConfigOpen(false);
-  }, [closeAudit]);
+  }, [closeWorkspace]);
 
   const openSftpFor = useCallback(
     (connectionId: string | null) => {
@@ -1168,15 +1172,32 @@ export default function App() {
       setSftpAutoConnectRequest(0);
       setMcpPolicyOpen(false);
       setMcpConfigOpen(false);
-      if (!auditOpen) {
-        explorerBeforeAudit.current = explorerOpen;
+      if (!auditOpen && !mcpMonitorOpen) {
+        explorerBeforeWorkspace.current = explorerOpen;
         setExplorerOpen(false);
       }
+      setMcpMonitorOpen(false);
       setAuditFilter(filter);
       setAuditOpen(true);
     },
-    [auditOpen, explorerOpen],
+    [auditOpen, explorerOpen, mcpMonitorOpen],
   );
+
+  const openMcpMonitor = useCallback(() => {
+    setSettingsOpen(false);
+    setAccessClientOpen(false);
+    setForwardOpen(false);
+    setSftpOpen(false);
+    setSftpAutoConnectRequest(0);
+    setMcpPolicyOpen(false);
+    setMcpConfigOpen(false);
+    if (!auditOpen && !mcpMonitorOpen) {
+      explorerBeforeWorkspace.current = explorerOpen;
+      setExplorerOpen(false);
+    }
+    setAuditOpen(false);
+    setMcpMonitorOpen(true);
+  }, [auditOpen, explorerOpen, mcpMonitorOpen]);
 
   const openSettings = useCallback(() => {
     closeSidePanels();
@@ -1201,6 +1222,7 @@ export default function App() {
         accessClientOpen ||
         pendingDelete !== null ||
         auditOpen ||
+        mcpMonitorOpen ||
         settingsOpen ||
         forwardOpen ||
         sftpOpen ||
@@ -1286,6 +1308,7 @@ export default function App() {
     forwardOpen,
     importOpen,
     mcpConfigOpen,
+    mcpMonitorOpen,
     mcpPolicyOpen,
     paletteOpen,
     pendingDelete,
@@ -1309,6 +1332,7 @@ export default function App() {
           settingsOpen={settingsOpen}
           mcpPolicyOpen={mcpPolicyOpen}
           mcpConfigOpen={mcpConfigOpen}
+          mcpMonitorOpen={mcpMonitorOpen}
           mcpInfo={mcpInfo}
           onToggleExplorer={toggleExplorer}
           onOpenFiles={openFiles}
@@ -1317,6 +1341,7 @@ export default function App() {
           onOpenSettings={openSettings}
           onOpenMcpPolicy={openMcpPolicy}
           onOpenMcpConfig={openMcpConfig}
+          onOpenMcpMonitor={openMcpMonitor}
         />
 
         <ConnectionExplorer
@@ -1382,7 +1407,15 @@ export default function App() {
             <AuditWorkspace
               initialFilter={auditFilter}
               connections={connections}
-              onClose={closeAudit}
+              onClose={closeWorkspace}
+            />
+          ) : mcpMonitorOpen ? (
+            <McpMonitor
+              onClose={closeWorkspace}
+              onOpenTerminal={(connectionId) => {
+                const connection = connectionById.get(connectionId);
+                if (connection) openConnection(connection);
+              }}
             />
           ) : (
           <div className="flex min-h-0 flex-1 flex-col">
@@ -1621,6 +1654,7 @@ export default function App() {
           onOpenForwards={openForwards}
           onOpenMcpPolicy={openMcpPolicy}
           onOpenMcpConfig={openMcpConfig}
+          onOpenMcpMonitor={openMcpMonitor}
           onOpenAudit={openAudit}
           onOpenSettings={openSettings}
           onToggleExplorer={toggleExplorer}

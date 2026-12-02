@@ -33,6 +33,7 @@ ShellX 面向两类使用者：
 | 策略引擎（风险分级 + 环境矩阵） | ✅ 已实现 | Rust 侧执行，含命令链/替换/启动器解析与单元测试 |
 | 审批弹窗、输出脱敏、审计日志 | ✅ 已实现 | 审批可修改命令；PTY 连接/断开/失败也写入审计；审计工作台合并桌面端与 MCP/Agent 记录 |
 | 审计工作台 | ✅ 已实现 | 主内容区页面；时间/来源/MCP 客户端/环境/连接/操作/结果/风险/判定筛选，详情面板与按筛选导出 |
+| MCP 实时协作 | ✅ 已实现 | 桌面端查看 AI 通过 MCP 执行的命令与输出；MCP 交互终端会与用户共享同一个 PTY |
 | 终端搜索 / 链接 / Unicode / GPU 渲染 | ✅ 已实现 | Search / WebLinks / Unicode11 / WebGL addon |
 | 同主机多开、标签快捷键、动态标题 | ✅ 已实现 | “+” 或 `Ctrl+Shift+T` 复制会话 |
 | 终端响铃提示 | ✅ 已实现 | 后台标签显示提示点 |
@@ -74,6 +75,8 @@ ShellX 面向两类使用者：
 窗口采用工作台布局：左侧 48px 图标栏固定，连接面板可通过底部按钮或 `Ctrl+Shift+B` 收起；`Ctrl+Shift+P` 打开命令面板，可搜索连接、切换标签页，或执行新建、导入、SFTP、转发、MCP、审计和设置等操作。MCP 权限与客户端配置收在左侧盾牌图标菜单和底栏 MCP 状态里。
 
 审计工作台打开时会自动收起连接面板，在主内容区展示：顶部切换时间范围、搜索、实时刷新与导出；左侧按来源、MCP 客户端、环境、连接、操作、结果、风险、判定/审批筛选；点击表格行查看完整命令/路径、策略原因、审批、会话与原始 JSON；导出会按当前筛选条件生成 JSONL。
+
+MCP 实时协作从左侧 MCP 菜单（或命令面板搜索「实时协作」）进入：桌面端通过本地回环 IPC 连接正在运行的 `shellx --mcp-stdio`，列出 AI 的命令会话和交互终端。命令会话显示执行结果（当前在命令结束后一次性展示输出）；MCP `terminal_*` 会话会实时显示原始终端输出，用户在协作视图里的输入会写入**同一个 PTY**，AI 与用户共享 shell。MCP 客户端必须通过 `initialize` 携带 `clientInfo` 才能显示具体客户端名称。
 
 窗口使用无边框自定义标题栏：最小化、最大化/还原和关闭按钮位于右上角命令搜索右侧；拖动顶部图标栏、连接面板标题或标签栏空白处可以移动窗口，窗口四边和四角可拖动缩放。抽屉以右侧 Sheet 滑入滑出，弹窗使用统一的遮罩、模糊与进入动画，并支持 `prefers-reduced-motion`。固定选项的单选控件（主题、环境分级、认证方式、MCP 授权、编码、转发类型、权限等级等）统一为胶囊分段控件，支持方向键切换；布尔设置（光标闪烁、粘贴确认、选中即复制、旧算法、Agent 转发、自动转发、MCP 工具开关等）统一为胶囊开关。
 
@@ -123,6 +126,7 @@ Tauri Backend / Local Core (Rust)
   ├─ forwards.rs       本地/远程/SOCKS5 端口转发与规则持久化
   ├─ sftp.rs           SFTP 文件浏览、目录操作、流式传输与进度
   ├─ pty.rs            PTY 会话表 / 事件桥 / 输出批处理与背压 / 超时与取消
+  ├─ mcp_bridge.rs     桌面 ↔ MCP stdio 本地桥接（监控与共享终端）
   ├─ shell.rs          命令链解析（策略引擎输入）
   ├─ encoding.rs       PTY 字节 base64 传输
   ├─ sessions.rs       命令型会话注册表与输出缓冲
@@ -140,7 +144,7 @@ shellx/
 ├─ src/                      React 前端
 │  ├─ components/shell/      图标栏 / 连接面板 / 命令面板 / 状态栏 / 窗口控件
 │  ├─ components/ui/         shadcn/ui（Radix）组件
-│  ├─ components/            TerminalPane / HostKeyDialog / 审批 / 审计工作台 / 连接弹窗
+│  ├─ components/            TerminalPane / HostKeyDialog / 审批 / 审计工作台 / MCP 实时协作 / 连接弹窗
 │  ├─ lib/api.ts             Tauri 调用封装 + 浏览器 Mock 后端
 │  ├─ lib/types.ts           与 Rust serde 模型对应的类型
 │  ├─ index.css              Tailwind v4 + shadcn 主题 tokens
@@ -245,6 +249,7 @@ Tauri 应用数据目录（标识符 `com.shellx.app`）下：
 - `audit/audit-YYYY-MM-DD.jsonl`：结构化审计日志（桌面端与 MCP 共享；审计工作台从磁盘合并读取，旧记录会自动推导操作类型与结果）
 - `sessions/YYYY-MM-DD/<session-id>.log`：开启「记录终端输出」后的原始 PTY 输出
 - `forwards.json`：端口转发规则
+- `mcp_bridge.json`：桌面端本地 IPC 发现文件（回环端口 + 随机令牌，仅当前用户可读，退出时删除）
 
 密码与私钥口令存放在操作系统凭据存储中，不落盘到 JSON。Windows 通常位于
 `%APPDATA%\com.shellx.app`。
@@ -385,3 +390,7 @@ Claude Code、Cursor、CodeBuddy Code CLI、ZCode、TRAE、VS Code、Windsurf、
 - `Ctrl+Shift+P` / `Ctrl+Shift+B` 是应用级快捷键，不占用终端 shell 常用的 `Ctrl+K` / `Ctrl+B`。命令面板和连接面板的快捷键在终端获得焦点时同样生效。
 - 窗口无系统边框（`decorations: false`），因此不使用 Windows 原生的 Snap Layouts 悬停面板；仍然可以用 `Win` + 方向键或第三方窗口管理工具。窗口控制按钮走 Tauri Window API，需要在 `capabilities/default.json` 中保留 `core:window:allow-minimize`、`allow-toggle-maximize`、`allow-close`、`allow-is-maximized`、`allow-start-dragging` 与 `allow-start-resize-dragging` 权限。
 - 抽屉使用 shadcn `Sheet`，关闭时会保留约 240ms 播放滑出动画（`KeepMounted`）；旧版自定义弹窗已经统一为相同的遮罩、圆角、配色和进入动画，后续会把剩余弹窗逐步迁到 `Dialog`。
+- MCP 实时协作需要桌面端先运行，且 `shellx --mcp-stdio` 与桌面端使用同一个数据目录；否则 stdio 继续以独立模式工作，协作视图为空。stdio 在后续 MCP 事件发生时会重试连接。
+- 协作视图中的 `exec_command` 目前在命令结束后一次性展示输出，交互式 `terminal_*` 会话才实时流式显示；共享终端只对显式开启「MCP 交互式终端」的连接生效。AI 与用户写入同一个 PTY，输入可能交错，请勿在 AI 执行关键操作时抢占输入。
+- 桌面端与 MCP 之间使用 `127.0.0.1` 回环 TCP + 随机令牌，发现文件仅当前用户可读；不会监听外部网卡。
+- MCP 高风险操作的图形化审批桥接尚未实现：需要确认的 MCP 调用仍会在 stdio 模式自动拒绝并写入审计。

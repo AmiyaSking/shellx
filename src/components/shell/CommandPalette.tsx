@@ -4,6 +4,7 @@ import {
   FolderClosed,
   History,
   Link2,
+  MonitorPlay,
   PanelLeft,
   Plus,
   Server,
@@ -43,6 +44,7 @@ interface Props {
   onOpenForwards: () => void;
   onOpenMcpPolicy: () => void;
   onOpenMcpConfig: () => void;
+  onOpenMcpMonitor: () => void;
   onOpenAudit: () => void;
   onOpenSettings: () => void;
   onToggleExplorer: () => void;
@@ -63,6 +65,7 @@ export default function CommandPalette({
   onOpenForwards,
   onOpenMcpPolicy,
   onOpenMcpConfig,
+  onOpenMcpMonitor,
   onOpenAudit,
   onOpenSettings,
   onToggleExplorer,
@@ -195,6 +198,14 @@ export default function CommandPalette({
           >
             <ArrowLeftRight />
             端口转发
+          </CommandItem>
+          <CommandItem
+            value="mcp-monitor"
+            keywords={["mcp", "实时", "协作", "监控", "monitor"]}
+            onSelect={() => run(onOpenMcpMonitor)}
+          >
+            <MonitorPlay />
+            MCP 实时协作
           </CommandItem>
           <CommandItem
             value="mcp-policy"

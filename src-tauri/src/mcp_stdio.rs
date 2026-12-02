@@ -7,11 +7,13 @@
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 
 use crate::mcp;
 use crate::mcp::McpServices;
+use crate::mcp_bridge;
 use crate::state::AppState;
 
 /// Latest MCP revision we implement.
@@ -26,10 +28,14 @@ const SERVER_INSTRUCTIONS: &str = "ShellX 本地终端服务。命令执行、SF
 /// Entry point used by `main` when `--mcp-stdio` is present.
 pub fn run() -> Result<(), String> {
     let data_dir = data_dir_from_args(std::env::args().skip(1))?;
-    let state = AppState::load(data_dir)
-        .map_err(|error| format!("无法初始化 ShellX 数据目录：{error}"))?;
-    let services = McpServices::new();
-    let result = serve(&state, &services);
+    let state = Arc::new(
+        AppState::load(data_dir.clone())
+            .map_err(|error| format!("无法初始化 ShellX 数据目录：{error}"))?,
+    );
+    let services = Arc::new(McpServices::new());
+    let runtime = crate::pty::runtime()?;
+    let _bridge = mcp_bridge::start(data_dir, services.clone(), runtime.handle().clone());
+    let result = serve(state.as_ref(), services.as_ref());
     services.pty.shutdown();
     services.forwards.shutdown();
     services.sftp.shutdown();
@@ -128,6 +134,7 @@ pub async fn handle_request(
                     .unwrap_or("MCP Client");
                 let version = client.get("version").and_then(Value::as_str);
                 state.set_mcp_client(name, version);
+                mcp_bridge::set_client(name, version);
             }
             Some(ok_response(id, initialize_result(&request)))
         }

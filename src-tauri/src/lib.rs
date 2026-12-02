@@ -8,6 +8,7 @@ mod encoding;
 mod forwards;
 mod mcp;
 mod mcp_access;
+mod mcp_bridge;
 mod mcp_pty;
 mod mcp_stdio;
 mod models;
@@ -55,6 +56,13 @@ pub fn handle_accessclient_before_gui() -> bool {
 /// accelerators through Tauri's window menu handling.
 fn build_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
     use tauri::menu::{AboutMetadataBuilder, MenuBuilder, MenuItem, SubmenuBuilder};
+
+    // The native menu exists for macOS shortcuts. On Windows its `Cmd`
+    // accelerators are unsupported by Tauri's parser and would also steal
+    // terminal keys such as Ctrl+W, so keep an empty menu there.
+    if !cfg!(target_os = "macos") {
+        return MenuBuilder::new(app).build();
+    }
 
     let about = AboutMetadataBuilder::new()
         .name(Some("ShellX"))
@@ -144,8 +152,12 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let ui_state = ui_state::UiStateStore::load(&data_dir);
-            let state = AppState::load(data_dir)?;
+            let state = AppState::load(data_dir.clone())?;
             app.manage(state);
+            if let Ok(bridge) = mcp_bridge::McpBridgeServer::start(app.handle().clone(), &data_dir)
+            {
+                app.manage(bridge);
+            }
             app.manage(pty::PtyManager::new());
             app.manage(forwards::ForwardManager::new());
             app.manage(sftp::SftpManager::new());
@@ -191,6 +203,11 @@ pub fn run() {
             commands::export_audit_query,
             commands::prune_audit,
             commands::export_audit,
+            commands::list_mcp_bridge_sessions,
+            commands::get_mcp_bridge_output,
+            commands::mcp_bridge_write,
+            commands::mcp_bridge_resize,
+            commands::mcp_bridge_close,
             commands::get_redaction_rules,
             commands::set_redaction_rules,
             commands::list_sessions,

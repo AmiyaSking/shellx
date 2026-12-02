@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   FolderClosed,
   History,
+  MonitorPlay,
   Server,
   Settings,
   ShieldCheck,
@@ -32,6 +33,7 @@ interface Props {
   settingsOpen: boolean;
   mcpPolicyOpen: boolean;
   mcpConfigOpen: boolean;
+  mcpMonitorOpen: boolean;
   mcpInfo: McpServerInfo | null;
   onToggleExplorer: () => void;
   onOpenFiles: () => void;
@@ -40,6 +42,7 @@ interface Props {
   onOpenSettings: () => void;
   onOpenMcpPolicy: () => void;
   onOpenMcpConfig: () => void;
+  onOpenMcpMonitor: () => void;
 }
 
 function RailButton({
@@ -85,6 +88,7 @@ export default function AppRail({
   settingsOpen,
   mcpPolicyOpen,
   mcpConfigOpen,
+  mcpMonitorOpen,
   mcpInfo,
   onToggleExplorer,
   onOpenFiles,
@@ -93,8 +97,9 @@ export default function AppRail({
   onOpenSettings,
   onOpenMcpPolicy,
   onOpenMcpConfig,
+  onOpenMcpMonitor,
 }: Props) {
-  const mcpActive = mcpPolicyOpen || mcpConfigOpen;
+  const mcpActive = mcpPolicyOpen || mcpConfigOpen || mcpMonitorOpen;
   const mcpReady = mcpInfo?.status === "running" || mcpInfo?.status === "ready";
 
   return (
@@ -160,6 +165,10 @@ export default function AppRail({
               : " · 状态读取中"}
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={onOpenMcpMonitor}>
+            <MonitorPlay />
+            实时协作
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={onOpenMcpPolicy}>
             <ShieldCheck />
             MCP 权限设置

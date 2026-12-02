@@ -491,3 +491,26 @@ export const ACTION_LABELS: Record<PolicyAction, string> = {
   require_approval: "需审批",
   block: "拦截",
 };
+
+export interface McpBridgeSessionInfo {
+  id: string;
+  kind: "exec" | "terminal";
+  connectionId?: string | null;
+  connectionAlias?: string | null;
+  environment?: Environment | null;
+  command?: string | null;
+  status: "running" | "done" | "blocked" | "failed" | "closed";
+  exitCode?: number | null;
+  durationMs?: number | null;
+  clientName?: string | null;
+  clientVersion?: string | null;
+  startedAt: string;
+  updatedAt: string;
+  cols?: number | null;
+  rows?: number | null;
+}
+
+export interface McpBridgeOutput {
+  output: string;
+  kind: "text" | "base64";
+}

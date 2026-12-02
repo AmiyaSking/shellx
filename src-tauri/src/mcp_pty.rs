@@ -11,9 +11,18 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
+use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
 
 use crate::ssh::{ConnectParams, HostKey, PtyConn, PtyEvent};
+
+/// Raw PTY output forwarded to the desktop monitor bridge. `Closed` is emitted
+/// when the remote shell exits or the session is closed.
+#[derive(Debug, Clone)]
+pub enum PtyStreamEvent {
+    Data(Vec<u8>),
+    Closed,
+}
 
 /// Upper bound on concurrent MCP terminals per stdio process.
 const MAX_SESSIONS: usize = 8;
@@ -45,6 +54,7 @@ pub struct TerminalOutput {
 
 pub struct McpPtyManager {
     sessions: Mutex<HashMap<String, Arc<PtySession>>>,
+    events: broadcast::Sender<(String, PtyStreamEvent)>,
 }
 
 struct PtySession {
@@ -76,8 +86,10 @@ impl OutputBuffer {
 
 impl Default for McpPtyManager {
     fn default() -> Self {
+        let (events, _) = broadcast::channel(1024);
         Self {
             sessions: Mutex::new(HashMap::new()),
+            events,
         }
     }
 }
@@ -85,6 +97,13 @@ impl Default for McpPtyManager {
 impl McpPtyManager {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Subscribe to raw output from every MCP PTY session. Slow subscribers
+    /// may lag; the per-session ring buffer remains the source of truth for
+    /// `terminal_read`.
+    pub fn subscribe(&self) -> broadcast::Receiver<(String, PtyStreamEvent)> {
+        self.events.subscribe()
     }
 
     pub async fn open(
@@ -116,6 +135,8 @@ impl McpPtyManager {
         let output = Arc::new(Mutex::new(OutputBuffer::default()));
         let exited = Arc::new(AtomicBool::new(false));
         let received = Arc::new(AtomicU64::new(0));
+        let events = self.events.clone();
+        let stream_session_id = session_id.clone();
         let task = tokio::spawn({
             let output = output.clone();
             let exited = exited.clone();
@@ -126,8 +147,13 @@ impl McpPtyManager {
                     if let Ok(mut buffer) = output.lock() {
                         buffer.push(&bytes);
                     }
+                    let _ = events.send((
+                        stream_session_id.clone(),
+                        PtyStreamEvent::Data(bytes),
+                    ));
                 }
                 exited.store(true, Ordering::Relaxed);
+                let _ = events.send((stream_session_id, PtyStreamEvent::Closed));
             }
         });
 
@@ -241,6 +267,9 @@ impl McpPtyManager {
         }
         session.exited.store(true, Ordering::Relaxed);
         session.conn.close().await;
+        let _ = self
+            .events
+            .send((session_id.to_string(), PtyStreamEvent::Closed));
         true
     }
 
@@ -256,18 +285,21 @@ impl McpPtyManager {
     }
 
     pub fn shutdown(&self) -> usize {
-        let sessions: Vec<Arc<PtySession>> = self
+        let sessions: Vec<(String, Arc<PtySession>)> = self
             .sessions
             .lock()
-            .map(|mut sessions| sessions.drain().map(|(_, session)| session).collect())
+            .map(|mut sessions| sessions.drain().collect())
             .unwrap_or_default();
-        for session in &sessions {
+        for (session_id, session) in &sessions {
             if let Ok(mut task) = session.task.lock() {
                 if let Some(task) = task.take() {
                     task.abort();
                 }
             }
             session.exited.store(true, Ordering::Relaxed);
+            let _ = self
+                .events
+                .send((session_id.clone(), PtyStreamEvent::Closed));
         }
         sessions.len()
     }

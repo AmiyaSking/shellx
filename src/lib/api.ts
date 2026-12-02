@@ -21,6 +21,8 @@ import type {
   ImportSummary,
   McpAccessLevel,
   McpAccessSource,
+  McpBridgeOutput,
+  McpBridgeSessionInfo,
   McpConfirmLevel,
   McpConnectionAccess,
   McpPolicy,
@@ -43,6 +45,7 @@ export const isTauri = (): boolean =>
 
 /** Answer to the window close prompt; mirrors `confirm_close` in Rust. */
 export type CloseAction = "tray" | "exit" | "cancel";
+
 export const api = {
   listConnections: (): Promise<Connection[]> =>
     isTauri() ? invoke<Connection[]>("list_connections") : mock.listConnections(),
@@ -137,6 +140,37 @@ export const api = {
 
   exportAudit: (path: string): Promise<number> =>
     isTauri() ? invoke<number>("export_audit", { path }) : Promise.resolve(0),
+
+  listMcpBridgeSessions: (): Promise<McpBridgeSessionInfo[]> =>
+    isTauri()
+      ? invoke<McpBridgeSessionInfo[]>("list_mcp_bridge_sessions")
+      : Promise.resolve([]),
+
+  getMcpBridgeOutput: (
+    sessionId: string,
+  ): Promise<McpBridgeOutput | null> =>
+    isTauri()
+      ? invoke<McpBridgeOutput | null>("get_mcp_bridge_output", { sessionId })
+      : Promise.resolve(null),
+
+  mcpBridgeWrite: (sessionId: string, data: string): Promise<void> =>
+    isTauri()
+      ? invoke<void>("mcp_bridge_write", { sessionId, data })
+      : Promise.resolve(),
+
+  mcpBridgeResize: (
+    sessionId: string,
+    cols: number,
+    rows: number,
+  ): Promise<void> =>
+    isTauri()
+      ? invoke<void>("mcp_bridge_resize", { sessionId, cols, rows })
+      : Promise.resolve(),
+
+  mcpBridgeClose: (sessionId: string): Promise<void> =>
+    isTauri()
+      ? invoke<void>("mcp_bridge_close", { sessionId })
+      : Promise.resolve(),
 
   getRedactionRules: (): Promise<string[]> =>
     isTauri()

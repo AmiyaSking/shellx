@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use crate::encoding::base64_decode;
 use crate::forwards::ForwardManager;
+use crate::mcp_bridge;
 use crate::mcp_access::{AccessLevel, Capability, McpPolicy};
 use crate::mcp_pty::McpPtyManager;
 use crate::models::{
@@ -593,7 +594,35 @@ pub async fn dispatch_tool(
                     session_id,
                     completion,
                 } => {
+                    let (connection_alias, environment) =
+                        connection_meta(state, connection_id);
+                    mcp_bridge::emit(json!({
+                        "type": "exec_start",
+                        "id": session_id,
+                        "connectionId": connection_id,
+                        "connectionAlias": connection_alias,
+                        "environment": environment,
+                        "command": command,
+                        "startedAt": chrono::Utc::now().to_rfc3339()
+                    }))
+                    .await;
+
                     if !wait {
+                        let bridge_session = session_id.clone();
+                        tokio::spawn(async move {
+                            match completion.await {
+                                Ok(Ok(outcome)) => {
+                                    report_exec_completed(&bridge_session, &outcome).await
+                                }
+                                Ok(Err(message)) => {
+                                    report_exec_error(&bridge_session, &message).await
+                                }
+                                Err(_) => {
+                                    report_exec_error(&bridge_session, "命令后台任务意外退出")
+                                        .await
+                                }
+                            }
+                        });
                         return Ok(json!({
                             "sessionId": session_id,
                             "running": true
@@ -602,6 +631,7 @@ pub async fn dispatch_tool(
                     let outcome = completion
                         .await
                         .map_err(|_| "命令后台任务意外退出".to_string())??;
+                    report_exec_completed(&session_id, &outcome).await;
                     finish_outcome(state, outcome).await
                 }
             }
@@ -640,6 +670,13 @@ pub async fn dispatch_tool(
         "close_session" => {
             let session_id = string_arg(&arguments, "session_id", "sessionId")?;
             if state.close_session(session_id).await? {
+                mcp_bridge::emit(json!({
+                    "type": "exec_finish",
+                    "id": session_id,
+                    "status": "closed",
+                    "chunk": "命令会话已关闭"
+                }))
+                .await;
                 Ok(json!({ "sessionId": session_id, "closed": true }))
             } else {
                 Err(format!("会话 {session_id} 不存在"))
@@ -955,6 +992,17 @@ pub async fn dispatch_tool(
                 Some(&connection.id),
                 format!("MCP 打开交互式终端 {session_id}（{cols}x{rows}）"),
             );
+            mcp_bridge::emit(json!({
+                "type": "terminal_open",
+                "id": session_id,
+                "connectionId": connection_id,
+                "connectionAlias": connection.alias,
+                "environment": connection.environment.label(),
+                "cols": cols,
+                "rows": rows,
+                "startedAt": chrono::Utc::now().to_rfc3339()
+            }))
+            .await;
             serde_json::to_value(opened).map_err(|error| error.to_string())
         }
         "terminal_write" => {
@@ -1027,6 +1075,12 @@ pub async fn dispatch_tool(
                     connection_id.as_deref(),
                     format!("MCP 关闭交互式终端 {session_id}"),
                 );
+                mcp_bridge::emit(json!({
+                    "type": "terminal_close",
+                    "id": session_id,
+                    "status": "closed"
+                }))
+                .await;
             }
             Ok(json!({ "sessionId": session_id, "closed": closed }))
         }
@@ -1059,6 +1113,78 @@ async fn finish_outcome(
             ))
         }
     }
+}
+
+fn connection_meta(state: &AppState, connection_id: &str) -> (Option<String>, Option<String>) {
+    state
+        .list_connections()
+        .ok()
+        .and_then(|connections| {
+            connections
+                .into_iter()
+                .find(|connection| connection.id == connection_id)
+        })
+        .map(|connection| {
+            (
+                Some(connection.alias),
+                Some(connection.environment.label().to_string()),
+            )
+        })
+        .unwrap_or((None, None))
+}
+
+async fn report_exec_completed(session_id: &str, outcome: &CommandOutcome) {
+    match outcome {
+        CommandOutcome::Completed { result } => {
+            mcp_bridge::emit(json!({
+                "type": "exec_output",
+                "id": session_id,
+                "chunk": result.output
+            }))
+            .await;
+            let status = if result.exit_code == Some(0) {
+                "done"
+            } else {
+                "failed"
+            };
+            mcp_bridge::emit(json!({
+                "type": "exec_finish",
+                "id": session_id,
+                "status": status,
+                "exitCode": result.exit_code,
+                "durationMs": result.duration_ms
+            }))
+            .await;
+        }
+        CommandOutcome::Blocked { message, .. } => {
+            mcp_bridge::emit(json!({
+                "type": "exec_finish",
+                "id": session_id,
+                "status": "blocked",
+                "chunk": message
+            }))
+            .await;
+        }
+        CommandOutcome::PendingApproval { .. } => {
+            mcp_bridge::emit(json!({
+                "type": "exec_finish",
+                "id": session_id,
+                "status": "blocked",
+                "chunk": "等待人工审批"
+            }))
+            .await;
+        }
+    }
+}
+
+async fn report_exec_error(session_id: &str, message: &str) {
+    mcp_bridge::emit(json!({
+        "type": "exec_finish",
+        "id": session_id,
+        "status": "failed",
+        "chunk": message
+    }))
+    .await;
 }
 
 fn is_loopback_bind(host: &str) -> bool {

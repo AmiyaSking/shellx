@@ -1,7 +1,10 @@
+use std::sync::Arc;
+
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
 use crate::auth_broker::AuthBroker;
+use crate::mcp_bridge::{BridgeOutput, BridgeSessionInfo, McpBridgeServer};
 use crate::models::{
     AuditEntry, AuditPage, AuditQuery, AuditSource, CommandOutcome, CommandRequest, Connection,
     ConnectionInput, HostKeyTrust, McpServerInfo, PolicyDecision, SessionInfo,
@@ -185,6 +188,48 @@ pub fn export_audit_query(
 #[tauri::command]
 pub fn prune_audit(state: State<'_, AppState>, days: u32) -> Result<usize, String> {
     state.prune_audit(days)
+}
+
+#[tauri::command]
+pub fn list_mcp_bridge_sessions(
+    bridge: State<'_, Arc<McpBridgeServer>>,
+) -> Result<Vec<BridgeSessionInfo>, String> {
+    Ok(bridge.sessions())
+}
+
+#[tauri::command]
+pub fn get_mcp_bridge_output(
+    bridge: State<'_, Arc<McpBridgeServer>>,
+    session_id: String,
+) -> Result<Option<BridgeOutput>, String> {
+    Ok(bridge.session_output(&session_id))
+}
+
+#[tauri::command]
+pub fn mcp_bridge_write(
+    bridge: State<'_, Arc<McpBridgeServer>>,
+    session_id: String,
+    data: String,
+) -> Result<(), String> {
+    bridge.write_terminal(&session_id, &data)
+}
+
+#[tauri::command]
+pub fn mcp_bridge_resize(
+    bridge: State<'_, Arc<McpBridgeServer>>,
+    session_id: String,
+    cols: u32,
+    rows: u32,
+) -> Result<(), String> {
+    bridge.resize_terminal(&session_id, cols, rows)
+}
+
+#[tauri::command]
+pub fn mcp_bridge_close(
+    bridge: State<'_, Arc<McpBridgeServer>>,
+    session_id: String,
+) -> Result<(), String> {
+    bridge.close_terminal(&session_id)
 }
 
 /// Concatenates every audit file into `path` (JSONL, oldest first) and returns
