@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { FitAddon } from "@xterm/addon-fit";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { WebLinksAddon } from "@xterm/addon-web-links";
+import { WebglAddon } from "@xterm/addon-webgl";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { Terminal } from "@xterm/xterm";
 import {
   ArrowLeft,
@@ -11,7 +15,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { api, isTauri } from "../lib/api";
-import { loadSettings } from "../lib/settings";
+import { loadSettings, SETTINGS_EVENT } from "../lib/settings";
 import { terminalTheme } from "../lib/theme";
 import {
   ENV_LABELS,
@@ -75,19 +79,41 @@ function McpTerminalView({ session }: { session: McpBridgeSessionInfo }) {
     const container = containerRef.current;
     if (!container) return;
     const isTerminal = session.kind === "terminal";
+    const settings = loadSettings();
     const term = new Terminal({
+      allowProposedApi: true,
       convertEol: !isTerminal,
-      cursorBlink: isTerminal,
+      cursorBlink: isTerminal && settings.cursorBlink,
       disableStdin: !isTerminal,
-      fontSize: loadSettings().fontSize,
+      fontSize: settings.fontSize,
+      lineHeight: 1.35,
       fontFamily:
-        '"Cascadia Code", "JetBrains Mono", "SFMono-Regular", Consolas, monospace',
-      scrollback: 10_000,
-      theme: terminalTheme(loadSettings().theme),
+        '"JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, monospace',
+      scrollback: settings.scrollback,
+      theme: terminalTheme(settings.theme),
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(container);
+    term.loadAddon(new Unicode11Addon());
+    term.unicode.activeVersion = "11";
+    term.loadAddon(
+      new WebLinksAddon((_event, uri) => {
+        if (!/^(https?:\/\/|mailto:)/i.test(uri)) return;
+        if (isTauri()) {
+          void openUrl(uri).catch(() => undefined);
+        } else {
+          window.open(uri, "_blank", "noopener,noreferrer");
+        }
+      }),
+    );
+    try {
+      const webgl = new WebglAddon();
+      webgl.onContextLoss(() => webgl.dispose());
+      term.loadAddon(webgl);
+    } catch {
+      // WebGL is optional; xterm falls back to the DOM renderer.
+    }
     if (!isTerminal && session.command) {
       const command = session.command.replace(/[\u0000-\u001f\u007f]/g, " ");
       term.write(`\u001b[90m$ ${command}\u001b[0m\r\n`);
@@ -136,6 +162,16 @@ function McpTerminalView({ session }: { session: McpBridgeSessionInfo }) {
     observer.observe(container);
     requestAnimationFrame(resize);
 
+    const onSettings = () => {
+      const next = loadSettings();
+      term.options.fontSize = next.fontSize;
+      term.options.scrollback = next.scrollback;
+      term.options.cursorBlink = isTerminal && next.cursorBlink;
+      term.options.theme = terminalTheme(next.theme);
+      resize();
+    };
+    window.addEventListener(SETTINGS_EVENT, onSettings);
+
     const input = isTerminal
       ? term.onData((data) => {
           void api.mcpBridgeWrite(
@@ -157,6 +193,7 @@ function McpTerminalView({ session }: { session: McpBridgeSessionInfo }) {
       input?.dispose();
       resized?.dispose();
       observer.disconnect();
+      window.removeEventListener(SETTINGS_EVENT, onSettings);
       unlisten?.();
       term.dispose();
     };
@@ -165,7 +202,7 @@ function McpTerminalView({ session }: { session: McpBridgeSessionInfo }) {
   return (
     <div
       ref={containerRef}
-      className="h-full w-full overflow-hidden bg-[#090a0c] px-2 py-1"
+      className="xterm-host h-full w-full"
     />
   );
 }
