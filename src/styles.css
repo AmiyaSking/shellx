@@ -316,9 +316,22 @@ pre {
   background: var(--danger);
 }
 
+.badge,
+.mini-badge,
+.risk-badge,
+.source-badge,
+.action-badge,
+.approval-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  vertical-align: middle;
+}
+
 .badge {
   font-size: 10px;
-  padding: 2px 7px;
+  padding: 4px 7px;
   border-radius: 999px;
   border: 1px solid var(--border);
   color: var(--text-dim);
@@ -342,7 +355,7 @@ pre {
 
 .mini-badge {
   font-size: 10px;
-  padding: 1px 6px;
+  padding: 3px 6px;
   border-radius: 5px;
   background: var(--accent);
   border: 1px solid var(--border);
@@ -1047,7 +1060,7 @@ body.is-resizing-panes-column * {
 .action-badge,
 .approval-badge {
   font-size: 10px;
-  padding: 2px 8px;
+  padding: 4px 8px;
   border-radius: 999px;
   border: 1px solid var(--border);
   white-space: nowrap;

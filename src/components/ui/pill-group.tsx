@@ -68,8 +68,8 @@ export function PillGroup<T>({
               "relative inline-flex select-none items-center rounded-full border font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-out",
               "focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background focus-visible:outline-none",
               size === "xs"
-                ? "h-[22px] gap-1 px-2 text-[10.5px]"
-                : "h-7 gap-1.5 px-2.5 text-[11.5px]",
+                ? "h-[22px] gap-1 px-2 pt-px text-[10.5px]"
+                : "h-7 gap-1.5 px-2.5 pt-px text-[11.5px]",
               checked
                 ? "border-primary bg-primary text-primary-foreground shadow-sm"
                 : "border-border/80 bg-secondary/40 text-muted-foreground hover:border-input hover:bg-accent hover:text-foreground",
