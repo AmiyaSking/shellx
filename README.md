@@ -14,6 +14,7 @@
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/Rust-stable-B7410E?style=flat-square&logo=rust&logoColor=white" alt="Rust" />
   <img src="https://img.shields.io/badge/MCP-stdio-7c8cff?style=flat-square" alt="MCP stdio" />
+  <img src="https://img.shields.io/badge/license-Apache--2.0-7c8cff?style=flat-square" alt="License" />
 </p>
 
 <p>
@@ -364,6 +365,12 @@ Tauri 应用数据目录（标识符 `com.shellx.app`）下：
 - 浏览器 Mock 模式不建立任何网络连接，仅用于预览 UI 与策略/审批流程。
 
 更完整的运维说明（AccessClient 一次性口令、SFTP 会话复用、转发限制、MCP 权限迁移等）见 [运维与使用说明](./docs/operations.md)。
+
+## 许可证
+
+本项目采用 [Apache License 2.0](./LICENSE) 许可，Copyright © 2026 AmiyaSking。
+
+你可以自由使用、修改和分发，包括商业用途；分发时请保留版权与许可证声明。Apache-2.0 同时提供专利授权与商标保护，适合个人和企业采用。`ShellX` 名称与图标是项目标识，不在商标授权范围内。
 
 ---
 
