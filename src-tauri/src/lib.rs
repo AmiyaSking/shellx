@@ -47,13 +47,13 @@ pub fn handle_accessclient_before_gui() -> bool {
     accessclient_handler::handle_before_gui()
 }
 
-/// Application menu shared by every platform.
+/// macOS application menu.
 ///
 /// macOS needs a real menu bar for `Cmd+Q`/`Cmd+H`/`Cmd+M`/`Cmd+,` to work at
 /// all; without one those keys are dead and the process name in the menu bar
-/// has no About/Preferences/Quit entries. Windows has no menu bar for a
-/// borderless window, but the same items still provide the standard
-/// accelerators through Tauri's window menu handling.
+/// has no About/Preferences/Quit entries. Windows rejects `Cmd` accelerators
+/// (muda only accepts Ctrl/Alt/Shift there), so the menu is macOS-only.
+#[cfg(target_os = "macos")]
 fn build_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
     use tauri::menu::{AboutMetadataBuilder, MenuBuilder, MenuItem, SubmenuBuilder};
 
@@ -146,9 +146,12 @@ pub fn run() {
             .build(),
     );
 
+    let builder = builder
+        .on_menu_event(|app, event| tray::on_menu_event(app, event.id().as_ref()));
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(|handle| build_menu(handle));
+
     let app = builder
-        .menu(|handle| build_menu(handle))
-        .on_menu_event(|app, event| tray::on_menu_event(app, event.id().as_ref()))
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let ui_state = ui_state::UiStateStore::load(&data_dir);
