@@ -734,7 +734,7 @@ export default function TerminalPane({
     /* ------------------------- browser demo REPL ------------------------- */
     const startMock = () => {
       term.writeln(
-        "\x1b[1;38;5;121mShellX\x1b[0m \x1b[38;5;245mv0.1.0 · 浏览器 Mock 模式\x1b[0m",
+        "\x1b[1;38;5;121mShellX\x1b[0m \x1b[38;5;245mv1.0.0 · 浏览器 Mock 模式\x1b[0m",
       );
       term.writeln(
         `\x1b[38;5;245m连接\x1b[0m ${conn.username}@${conn.host}:${conn.port}  ` +

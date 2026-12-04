@@ -9,7 +9,7 @@
 
 <p>
   <a href="https://github.com/AmiyaSking/shellx/actions/workflows/ci.yml"><img src="https://github.com/AmiyaSking/shellx/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <img src="https://img.shields.io/badge/version-0.1.0-7c8cff?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/version-1.0.0-7c8cff?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-7c8cff?style=flat-square" alt="Platform" />
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/Rust-stable-B7410E?style=flat-square&logo=rust&logoColor=white" alt="Rust" />

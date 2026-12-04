@@ -1,6 +1,6 @@
 [package]
 name = "shellx"
-version = "0.1.0"
+version = "1.0.0"
 description = "ShellX - secure terminal with a local MCP server for AI agents"
 authors = ["Amiya"]
 edition = "2021"
