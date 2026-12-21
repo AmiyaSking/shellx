@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { X } from "lucide-react";
 import { api, isTauri } from "../lib/api";
 import type { AccessClientImport } from "../lib/types";
 import { Button } from "./ui/button";
@@ -82,8 +83,8 @@ export default function AccessClientImportDrawer({
           </p>
         </div>
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
-          ×
-        </Button>
+            <X className="size-4" aria-hidden="true" />
+          </Button>
       </div>
 
       <div className="import-body">

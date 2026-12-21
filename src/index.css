@@ -6,134 +6,173 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Theme tokens. `data-theme` is written on <html> pre-paint by the boot script
- * in index.html and afterwards by src/lib/theme.ts::applyTheme. `:root` doubles
- * as the midnight fallback so a missing attribute still renders a full palette.
+ * ShellX — Quiet Workbench.
+ * Warm charcoal, bone text, one copper highlight. Colour lives in these
+ * semantic tokens only; every component reads them through Tailwind or var().
+ * The midnight block doubles as :root fallback for a missing data-theme.
  */
 :root,
 html[data-theme="midnight"] {
   color-scheme: dark;
-  --radius: 0.5rem;
-  --background: #08090a;
-  --foreground: #ecedef;
-  --card: #0d0e11;
-  --popover: #111216;
-  --primary: #7c8cff;
-  --primary-foreground: #090a12;
-  --secondary: #15171c;
-  --muted: #15171c;
-  --muted-foreground: #979ca5;
-  --accent: #1a1d24;
-  --accent-foreground: #ecedef;
-  --destructive: #f87171;
-  --destructive-foreground: #0b0b0b;
-  --border: rgba(255, 255, 255, 0.08);
-  --input: rgba(255, 255, 255, 0.12);
-  --ring: #7c8cff;
-  --sidebar: #0a0b0d;
-  --sidebar-accent: #16181e;
-  --success: #4ade80;
-  --warning: #fbbf24;
-  --info: #7dd3fc;
-  --terminal-bg: #090a0c;
-  --terminal-fg: #d2d5da;
-  --terminal-cursor: #7c8cff;
-  --terminal-selection: rgba(124, 140, 255, 0.25);
-  --overlay: rgba(0, 0, 0, 0.55);
+  --background: #0d0d0f;
+  --foreground: #f4f1ea;
+  --card: #151517;
+  --popover: #1a1a1d;
+  --primary: #e8a274;
+  --primary-foreground: #1d130b;
+  --secondary: #1e1e21;
+  --muted: #1e1e21;
+  --muted-foreground: #b9b4aa;
+  --accent: #28282c;
+  --accent-foreground: #f4f1ea;
+  --destructive: #ff8a80;
+  --destructive-foreground: #2a0d0b;
+  --border: rgba(244, 241, 234, 0.1);
+  --input: rgba(244, 241, 234, 0.17);
+  --ring: #e8a274;
+  --sidebar: #111113;
+  --sidebar-accent: #232327;
+  --success: #6fd99a;
+  --warning: #f2c166;
+  --info: #86c5e8;
+  --terminal-bg: #0d0d0f;
+  --terminal-fg: #eae7e0;
+  --terminal-cursor: #e8a274;
+  --terminal-selection: rgba(232, 162, 116, 0.26);
+  --overlay: rgba(5, 5, 6, 0.62);
+  --shadow-color: 0 0 0;
+  --scrim-blur: 2px;
 }
 
 html[data-theme="graphite"] {
   color-scheme: dark;
-  --background: #0b0b0c;
-  --foreground: #e8e8ea;
-  --card: #131315;
-  --popover: #171719;
-  --primary: #e6b566;
-  --primary-foreground: #1a1408;
-  --secondary: #1c1c1f;
-  --muted: #1c1c1f;
-  --muted-foreground: #9b9ba3;
-  --accent: #242428;
-  --accent-foreground: #e8e8ea;
-  --destructive: #f87171;
-  --destructive-foreground: #1a1408;
-  --border: rgba(255, 255, 255, 0.09);
-  --input: rgba(255, 255, 255, 0.14);
-  --ring: #e6b566;
-  --sidebar: #0e0e10;
-  --sidebar-accent: #202024;
-  --success: #6ee7b7;
-  --warning: #fcd34d;
-  --info: #93c5fd;
-  --terminal-bg: #0c0c0e;
-  --terminal-fg: #d6d6da;
-  --terminal-cursor: #e6b566;
-  --terminal-selection: rgba(230, 181, 102, 0.22);
-  --overlay: rgba(0, 0, 0, 0.6);
+  --background: #131312;
+  --foreground: #f2efe8;
+  --card: #1e1e1b;
+  --popover: #242421;
+  --primary: #e8b468;
+  --primary-foreground: #1a1308;
+  --secondary: #292925;
+  --muted: #292925;
+  --muted-foreground: #c1bbaf;
+  --accent: #32312c;
+  --accent-foreground: #f2efe8;
+  --destructive: #ff9389;
+  --destructive-foreground: #2a0d0b;
+  --border: rgba(242, 239, 232, 0.11);
+  --input: rgba(242, 239, 232, 0.18);
+  --ring: #e8b468;
+  --sidebar: #181816;
+  --sidebar-accent: #2c2c28;
+  --success: #7fd99e;
+  --warning: #f3c66d;
+  --info: #94c9e6;
+  --terminal-bg: #141413;
+  --terminal-fg: #eae7df;
+  --terminal-cursor: #e8b468;
+  --terminal-selection: rgba(232, 180, 104, 0.25);
+  --overlay: rgba(5, 5, 5, 0.64);
+  --shadow-color: 0 0 0;
+  --scrim-blur: 2px;
 }
 
 html[data-theme="nord"] {
   color-scheme: dark;
-  --background: #242933;
-  --foreground: #e5e9f0;
-  --card: #2e3440;
-  --popover: #343b49;
-  --primary: #88c0d0;
-  --primary-foreground: #1b2028;
-  --secondary: #3b4252;
-  --muted: #3b4252;
-  --muted-foreground: #a3abbc;
-  --accent: #3b4252;
-  --accent-foreground: #eceff4;
-  --destructive: #bf616a;
-  --destructive-foreground: #1b2028;
-  --border: rgba(216, 222, 233, 0.12);
-  --input: rgba(216, 222, 233, 0.18);
-  --ring: #88c0d0;
-  --sidebar: #232831;
-  --sidebar-accent: #3b4252;
-  --success: #a3be8c;
-  --warning: #ebcb8b;
-  --info: #81a1c1;
-  --terminal-bg: #242933;
-  --terminal-fg: #d8dee9;
-  --terminal-cursor: #88c0d0;
-  --terminal-selection: rgba(136, 192, 208, 0.25);
-  --overlay: rgba(0, 0, 0, 0.55);
+  --background: #232934;
+  --foreground: #f4f6fa;
+  --card: #28303d;
+  --popover: #29313f;
+  --primary: #92cbd9;
+  --primary-foreground: #10222a;
+  --secondary: #303846;
+  --muted: #303846;
+  --muted-foreground: #d2dbea;
+  --accent: #364154;
+  --accent-foreground: #f4f6fa;
+  --destructive: #ff9aa1;
+  --destructive-foreground: #2a0d10;
+  --border: rgba(218, 228, 243, 0.14);
+  --input: rgba(218, 228, 243, 0.22);
+  --ring: #92cbd9;
+  --sidebar: #1f252f;
+  --sidebar-accent: #303846;
+  --success: #9fd6a9;
+  --warning: #f1d08c;
+  --info: #9dc3e0;
+  --terminal-bg: #202631;
+  --terminal-fg: #edf1f7;
+  --terminal-cursor: #92cbd9;
+  --terminal-selection: rgba(146, 203, 217, 0.26);
+  --overlay: rgba(11, 14, 20, 0.6);
+  --shadow-color: 8 12 18;
+  --scrim-blur: 2px;
 }
 
 html[data-theme="daylight"] {
   color-scheme: light;
-  --background: #f6f7f9;
-  --foreground: #1a1c21;
-  --card: #ffffff;
-  --popover: #ffffff;
-  --primary: #4f5bd5;
-  --primary-foreground: #ffffff;
-  --secondary: #eceef2;
-  --muted: #eceef2;
-  --muted-foreground: #5f6673;
-  --accent: #e7e9ef;
-  --accent-foreground: #1a1c21;
-  --destructive: #d92d20;
+  --background: #f4f1eb;
+  --foreground: #211d18;
+  --card: #fffdf9;
+  --popover: #fffdf9;
+  --primary: #96502a;
+  --primary-foreground: #fffaf5;
+  --secondary: #eae5dc;
+  --muted: #eae5dc;
+  --muted-foreground: #4d453b;
+  --accent: #dfd8cc;
+  --accent-foreground: #211d18;
+  --destructive: #a82d24;
   --destructive-foreground: #ffffff;
-  --border: rgba(20, 24, 35, 0.12);
-  --input: rgba(20, 24, 35, 0.16);
-  --ring: #4f5bd5;
-  --sidebar: #eef0f4;
-  --sidebar-accent: #e2e5ec;
-  --success: #15803d;
-  --warning: #b45309;
-  --info: #0369a1;
-  --terminal-bg: #ffffff;
-  --terminal-fg: #24292f;
-  --terminal-cursor: #4f5bd5;
-  --terminal-selection: rgba(79, 91, 213, 0.18);
-  --overlay: rgba(0, 0, 0, 0.35);
+  --border: rgba(33, 29, 24, 0.13);
+  --input: rgba(33, 29, 24, 0.2);
+  --ring: #96502a;
+  --sidebar: #ece8e0;
+  --sidebar-accent: #dbd4c7;
+  --success: #186b3b;
+  --warning: #825100;
+  --info: #0e5e80;
+  --terminal-bg: #fffdf9;
+  --terminal-fg: #211d18;
+  --terminal-cursor: #96502a;
+  --terminal-selection: rgba(150, 80, 42, 0.2);
+  --overlay: rgba(33, 26, 18, 0.36);
+  --shadow-color: 33 26 18;
+  --scrim-blur: 1.5px;
 }
 
-/* Derived tokens resolve against the active palette: theme blocks also land on
-   html, so `var(--foreground)` below picks up whichever theme is selected. */
+/* Type, shape and motion are shared by every theme. */
+:root {
+  /* Soft-touch scale: micro marks, controls, cards, then broad surfaces. */
+  --radius: 12px;
+  --rx-radius-xs: 6px;
+  --rx-radius-sm: 10px;
+  --rx-radius-control: 12px;
+  --rx-radius-md: 16px;
+  --rx-radius-lg: 20px;
+  --rx-radius-xl: 24px;
+  --rx-radius-pill: 999px;
+  --rx-font-body: 13px;
+  --rx-font-meta: 12px;
+  --rx-font-title: 15px;
+  --rx-font-display: 20px;
+  --rx-font-micro: 11px;
+  --rx-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --rx-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --rx-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --rx-fast: 130ms;
+  --rx-press: 110ms;
+  --rx-pop: 170ms;
+  --rx-dialog: 200ms;
+  --rx-exit: 160ms;
+  --rx-drawer: 320ms;
+  --rx-curtain: 180ms;
+  --rx-elevation-popover: 0 12px 32px -8px rgb(var(--shadow-color) / 0.45), 0 2px 6px rgb(var(--shadow-color) / 0.22), 0 0 0 1px var(--border);
+  --rx-elevation-dialog: 0 24px 64px -12px rgb(var(--shadow-color) / 0.55), 0 4px 12px rgb(var(--shadow-color) / 0.24), 0 0 0 1px var(--border);
+  --rx-elevation-drawer: -20px 0 48px -16px rgb(var(--shadow-color) / 0.48), 0 0 0 1px var(--border);
+}
+
+/* Derived tokens resolve against the active palette because theme blocks also
+   land on html, so var(--foreground) below picks up the selected theme. */
 :root {
   --card-foreground: var(--foreground);
   --popover-foreground: var(--foreground);
@@ -182,10 +221,14 @@ html[data-theme="daylight"] {
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 2px);
-  --radius-xl: calc(var(--radius) + 6px);
+  --radius-xs: 6px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-3xl: 24px;
+  --radius-4xl: 30px;
   --font-sans: "Geist Variable", "Segoe UI Variable Text", "Segoe UI",
     "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
   --font-mono: "Cascadia Code", "JetBrains Mono", "SFMono-Regular", Consolas,
@@ -196,29 +239,51 @@ html[data-theme="daylight"] {
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
 @layer base {
   * {
     border-color: var(--border);
-    @apply border-border outline-ring/50;
   }
   html,
   body,
   #root {
     height: 100%;
   }
+  html {
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+  }
   body {
+    margin: 0;
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    -webkit-font-smoothing: antialiased;
-    @apply bg-background text-foreground;
+    font-size: var(--rx-font-body);
+    line-height: 1.55;
+    font-feature-settings: "ss01" on;
+    overflow: hidden;
   }
-  html {
-    @apply font-sans;
+  ::selection {
+    background: var(--terminal-selection);
+    color: var(--foreground);
+  }
+  button,
+  [role="button"],
+  summary {
+    -webkit-tap-highlight-color: transparent;
+  }
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+  :where(button, a, input, textarea, select, [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  kbd {
+    font-family: var(--font-mono);
   }
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { X } from "lucide-react";
 import { api } from "../lib/api";
 import type {
   Connection,
@@ -11,7 +12,7 @@ import { Button } from "./ui/button";
 import { PillGroup } from "./ui/pill-group";
 import { Switch } from "./ui/switch";
 import ConfirmDialog from "./ConfirmDialog";
-import DrawerShell from "./shell/DrawerShell";
+import DockShell from "./shell/DockShell";
 
 interface Props {
   connections: Connection[];
@@ -227,7 +228,7 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
   };
 
   return (
-    <DrawerShell
+    <DockShell
       open={open}
       onClose={onClose}
       label="端口转发"
@@ -248,8 +249,8 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
               + 新建
             </Button>
             <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
-              ×
-            </Button>
+            <X className="size-4" aria-hidden="true" />
+          </Button>
           </div>
         </div>
 
@@ -356,7 +357,7 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
                 />
               </label>
             </div>
-            <label className="mt-2.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+            <label className="mt-2.5 flex items-center gap-2 text-[12px] text-muted-foreground">
               <Switch
                 aria-label="启动时自动开启"
                 checked={form.autoStart}
@@ -503,6 +504,6 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
             }}
           />
         )}
-    </DrawerShell>
+    </DockShell>
   );
 }

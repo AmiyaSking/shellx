@@ -25,7 +25,7 @@ export default class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="flex h-screen flex-col items-center justify-center gap-4 bg-background p-8 text-center text-foreground">
           <div className="text-sm font-semibold">界面出现异常</div>
-          <pre className="max-h-40 max-w-lg overflow-auto rounded-lg border border-border bg-card p-3 text-left font-mono text-[10px] leading-relaxed text-muted-foreground">
+          <pre className="max-h-40 max-w-lg overflow-auto rounded-lg border border-border bg-card p-3 text-left font-mono text-[12px] leading-relaxed text-muted-foreground">
             {this.state.error.message}
           </pre>
           <div className="flex gap-2">

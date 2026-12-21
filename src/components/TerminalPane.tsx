@@ -5,6 +5,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import { createPortal } from "react-dom";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
@@ -52,9 +53,8 @@ import {
 import ApprovalDialog from "./ApprovalDialog";
 import HostKeyDialog from "./HostKeyDialog";
 import PasteConfirmDialog from "./PasteConfirmDialog";
-import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { ENV_BADGE, ENV_DOT } from "./shell/env";
+import { ENV_TEXT } from "./shell/env";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -71,6 +71,8 @@ interface Props {
   onClosePane?: () => void;
   /** Open SFTP on this terminal's already authenticated SSH session. */
   onOpenSftp?: (connectionId: string) => void;
+  /** True when this is the tab's only pane; actions then live in the tab bar. */
+  singlePane?: boolean;
 }
 
 function openExternalUrl(uri: string) {
@@ -95,12 +97,13 @@ const STATUS_LABELS: Record<PtyStatus, string> = {
   error: "连接失败",
 };
 
-const STATUS_TONE: Record<PtyStatus, string> = {
-  idle: "bg-accent text-muted-foreground",
-  connecting: "bg-warning/10 text-warning",
-  live: "bg-success/10 text-success",
-  closed: "bg-accent text-muted-foreground",
-  error: "bg-destructive/10 text-destructive",
+/** 连接状态用文字/点表达，不再为每个状态套彩色胶囊。 */
+const STATUS_TEXT: Record<PtyStatus, string> = {
+  idle: "text-muted-foreground",
+  connecting: "text-warning",
+  live: "text-foreground",
+  closed: "text-muted-foreground",
+  error: "text-destructive",
 };
 
 /** Backoff before each automatic reconnect after an unexpected disconnect. */
@@ -153,6 +156,7 @@ export default function TerminalPane({
   onSplitColumn,
   onClosePane,
   onOpenSftp,
+  singlePane = false,
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<Terminal | null>(null);
@@ -172,6 +176,7 @@ export default function TerminalPane({
   const cancelledRef = useRef(false);
   const autoAttemptsRef = useRef(0);
   const cancelReconnectRef = useRef<(silent: boolean) => void>(() => {});
+  const fitNowRef = useRef<() => void>(() => {});
 
   // Browser-demo REPL state (kept so `npm run dev` still shows something).
   const inputRef = useRef("");
@@ -255,15 +260,8 @@ export default function TerminalPane({
       term.options.scrollback = next.scrollback;
       term.options.cursorBlink = next.cursorBlink;
       term.options.theme = terminalTheme(next.theme);
-      try {
-        fitAddonRef.current?.fit();
-      } catch {
-        // Hidden pane; the active-tab fit will catch up.
-      }
-      const sessionId = sessionRef.current;
-      if (sessionId) {
-        void api.ptyResize(sessionId, term.cols, term.rows).catch(() => {});
-      }
+      // 字号/回滚缓冲变化后合并到下一帧再 fit，并由同一条路径同步 PTY。
+      fitNowRef.current?.();
     };
     window.addEventListener(SETTINGS_EVENT, handler);
     return () => window.removeEventListener(SETTINGS_EVENT, handler);
@@ -307,13 +305,17 @@ export default function TerminalPane({
     if (!contextMenu) return;
     const close = () => setContextMenu(null);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setContextMenu(null);
+      if (event.key !== "Escape") return;
+      // The focused xterm swallows Escape; dismiss the menu before it reaches the PTY.
+      event.preventDefault();
+      event.stopPropagation();
+      setContextMenu(null);
     };
     window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("mousedown", close);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [contextMenu]);
 
@@ -458,7 +460,14 @@ export default function TerminalPane({
 
     const conn = connectionRef.current;
 
-    const safeFit = () => {
+    let disposed = false;
+    let fitFrame = 0;
+    let fitTimer: number | undefined;
+
+    /** 真正执行一次 fit：仅在行列真的变化时才通知远端调整 PTY。 */
+    const performFit = () => {
+      fitFrame = 0;
+      if (disposed) return;
       try {
         fitAddon.fit();
       } catch {
@@ -473,18 +482,49 @@ export default function TerminalPane({
       if (sessionId) void api.ptyResize(sessionId, cols, rows).catch(() => {});
     };
 
+    /** 合并到下一帧，多个触发源（可见性、字体、面板过渡、窗口缩放）只排一次。 */
+    const scheduleFitNow = () => {
+      if (disposed) return;
+      if (fitTimer !== undefined) {
+        window.clearTimeout(fitTimer);
+        fitTimer = undefined;
+      }
+      if (fitFrame) return;
+      fitFrame = requestAnimationFrame(performFit);
+    };
+
+    /** 连续拖拽/尺寸变化期间不逐帧 fit：等布局安静 90ms 后再排一次。 */
+    const scheduleFitAfterLayout = () => {
+      if (disposed) return;
+      if (fitTimer !== undefined) window.clearTimeout(fitTimer);
+      fitTimer = window.setTimeout(() => {
+        fitTimer = undefined;
+        scheduleFitNow();
+      }, 90);
+    };
+
+    // 连接面板是唯一会做宽度过渡的布局推动者；过渡结束立刻校准一次，
+    // 其余布局变化由上面的静默窗口兜底。
+    const onLayoutTransitionEnd = (event: TransitionEvent) => {
+      if (event.propertyName !== "width") return;
+      const target = event.target;
+      if (target instanceof Element && target.matches(".explorer")) {
+        scheduleFitNow();
+      }
+    };
+
+    fitNowRef.current = scheduleFitNow;
+    fitFrame = requestAnimationFrame(performFit);
+    const observer = new ResizeObserver(scheduleFitAfterLayout);
+    observer.observe(container);
+    window.addEventListener("resize", scheduleFitAfterLayout);
+    document.addEventListener("transitionend", onLayoutTransitionEnd);
+
     const applyFontSize = (size: number) => {
       const clamped = Math.max(10, Math.min(24, size));
       // saveSettings broadcasts to every terminal, including this one.
       saveSettings({ ...settingsRef.current, fontSize: clamped });
     };
-
-    const raf = requestAnimationFrame(safeFit);
-    const observer = new ResizeObserver(safeFit);
-    observer.observe(container);
-    window.addEventListener("resize", safeFit);
-
-    let disposed = false;
     let sessionId: string | null = null;
     let unlisteners: UnlistenFn[] = [];
     // Bytes produced before `pty_open` resolved, keyed by session id.
@@ -672,7 +712,7 @@ export default function TerminalPane({
         earlyClosed.clear();
         if (pendingExit) handleExit(pendingExit);
         else if (pendingClosed) handleClosed(pendingClosed);
-        safeFit();
+        scheduleFitNow();
         term.focus();
       } catch (err) {
         cancelRequestRef.current = null;
@@ -855,9 +895,14 @@ export default function TerminalPane({
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(raf);
+      cancelAnimationFrame(fitFrame);
+      fitFrame = 0;
+      if (fitTimer !== undefined) window.clearTimeout(fitTimer);
+      fitTimer = undefined;
       observer.disconnect();
-      window.removeEventListener("resize", safeFit);
+      window.removeEventListener("resize", scheduleFitAfterLayout);
+      document.removeEventListener("transitionend", onLayoutTransitionEnd);
+      fitNowRef.current = () => {};
       dataSub.dispose();
       titleSub.dispose();
       bellSub.dispose();
@@ -889,11 +934,8 @@ export default function TerminalPane({
   useEffect(() => {
     if (!visible) return;
     const timer = window.setTimeout(() => {
-      try {
-        fitAddonRef.current?.fit();
-      } catch {
-        // ignore
-      }
+      // 切回标签时统一走合并后的 fit 路径，同时把新的行列数告知 PTY。
+      fitNowRef.current?.();
       if (focused) terminalRef.current?.focus();
     }, 30);
     return () => window.clearTimeout(timer);
@@ -1000,205 +1042,216 @@ export default function TerminalPane({
     setSearchOpen(true);
   };
 
+  // 所有终端操作集中定义一次：单窗格时注入终端区上方的上下文工具条，
+  // 分屏时每个窗格各自保留一条紧凑的窗格工具条。标签栏只承载工作区标签，
+  // 不再被终端操作挤占，应用页面标签因此始终可见。
+  const paneActions = (
+    <>
+      {onOpenSftp && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          disabled={status !== "live"}
+          title="打开 SFTP（复用当前 SSH 会话）"
+          aria-label="打开 SFTP"
+          className="pane-tool-secondary"
+          onClick={() => onOpenSftp(connection.id)}
+        >
+          <FolderClosed className="size-3.5" />
+        </Button>
+      )}
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        title={`搜索终端输出（${formatCombo("ctrl+shift+f")}）`}
+        aria-label="搜索终端输出"
+        className="pane-tool-secondary"
+        onClick={() => setSearchOpen(true)}
+      >
+        <Search className="size-3.5" />
+      </Button>
+      {onSplitRow && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          disabled={!canSplit}
+          title={`左右分屏（${formatCombo(shortcut("splitColumn"))}）`}
+          aria-label="左右分屏"
+          className="pane-tool-secondary"
+          onClick={onSplitRow}
+        >
+          <Columns2 className="size-3.5" />
+        </Button>
+      )}
+      {onSplitColumn && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          disabled={!canSplit}
+          title={`上下分屏（${formatCombo(shortcut("splitRow"))}）`}
+          aria-label="上下分屏"
+          className="pane-tool-secondary"
+          onClick={onSplitColumn}
+        >
+          <Rows2 className="size-3.5" />
+        </Button>
+      )}
+      {!singlePane && onClosePane && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          title={`关闭窗格（${formatCombo(shortcut("closePane"))}）`}
+          aria-label="关闭窗格"
+          onClick={onClosePane}
+        >
+          <X className="size-3.5" />
+        </Button>
+      )}
+
+      {PTY_CAPABLE && (
+        <span
+          className={cn(
+            "pane-status ml-1.5 flex shrink-0 items-center gap-1.5 text-[12px]",
+            STATUS_TEXT[status],
+          )}
+          title={STATUS_LABELS[status]}
+        >
+          {status === "live" && (
+            <span aria-hidden className="status-dot size-1.5 rounded-full bg-success" />
+          )}
+          <span className="pane-status-label">{reconnectInfo ? "等待重连" : STATUS_LABELS[status]}</span>
+        </span>
+      )}
+      {PTY_CAPABLE && hostKey && (
+        <span
+          className="pane-hostkey ml-1.5 max-w-40 truncate font-mono text-[12px] text-muted-foreground"
+          title={`${hostKey.algorithm} ${hostKey.fingerprint}`}
+        >
+          {hostKey.known ? "密钥已信任" : "首次记录"} ·{" "}
+          {hostKey.fingerprint.slice(0, 16)}…
+        </span>
+      )}
+      {PTY_CAPABLE && status === "connecting" && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={cancelConnect}
+          className="pane-connecting-action ml-1 font-normal"
+        >
+          取消
+        </Button>
+      )}
+      {PTY_CAPABLE && reconnectInfo && (
+        <span className="pane-reconnect-detail ml-1.5 shrink-0 font-mono text-[12px] text-warning">
+          重连 {reconnectInfo.attempt}/{reconnectInfo.max} · {reconnectInfo.seconds}s
+        </span>
+      )}
+      {PTY_CAPABLE && reconnectInfo && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={() => cancelReconnectRef.current(false)}
+          className="pane-reconnect-cancel ml-1 font-normal"
+        >
+          取消重连
+        </Button>
+      )}
+      {PTY_CAPABLE && !reconnectInfo && (status === "error" || status === "closed") && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={reconnect}
+          className="pane-retry-action ml-1 font-normal"
+        >
+          重新连接
+        </Button>
+      )}
+      {!PTY_CAPABLE && (
+        <span className="pane-mcp ml-1.5 shrink-0 text-[12px] text-muted-foreground">
+          MCP · {MCP_ACCESS_LABELS[connection.mcpAccess]}
+        </span>
+      )}
+      {!PTY_CAPABLE && (
+        <button
+          type="button"
+          aria-pressed={agentMode}
+          aria-label={`命令来源：${agentMode ? "AI Agent" : "手动"}，点击切换`}
+          className={cn(
+            "pane-agent-toggle ml-1 flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] outline-none transition-colors duration-130 focus-visible:ring-2 focus-visible:ring-ring/60",
+            agentMode
+              ? "bg-accent text-foreground"
+              : "text-muted-foreground hover:bg-accent hover:text-foreground",
+          )}
+          onClick={toggleAgentMode}
+          title="切换命令来源身份，用于演示 MCP 授权与审批策略"
+        >
+          <span
+            aria-hidden
+            className={cn(
+              "pane-agent-dot size-1.5 rounded-full",
+              agentMode ? "bg-primary" : "bg-muted-foreground/50",
+            )}
+          />
+          <span className="pane-agent-label">{agentMode ? "AI Agent" : "手动"}</span>
+        </button>
+      )}
+    </>
+  );
+
+  const toolbarSlot =
+    singlePane && visible && typeof document !== "undefined"
+      ? document.getElementById("terminal-context-toolbar")
+      : null;
+
   return (
     <div
-      className={`terminal-pane ${focused ? "is-focused" : ""}`}
+      className={cn("terminal-pane relative flex min-h-0 min-w-0 flex-col", focused && "is-focused")}
       style={style}
       onMouseDownCapture={() => onFocus?.()}
     >
-      <div className="@container flex h-9 shrink-0 items-center gap-2 border-b border-border bg-card px-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            className={cn(
-              "size-1.5 shrink-0 rounded-full",
-              ENV_DOT[connection.environment],
-            )}
-          />
-          <strong className="truncate text-[12px] font-medium text-foreground">
-            {connection.alias}
-          </strong>
-          <span
-            className={cn(
-              "shrink-0 rounded px-1 py-px text-[9px] font-semibold",
-              ENV_BADGE[connection.environment],
-            )}
-          >
-            {ENV_LABELS[connection.environment]}
-          </span>
-          <span className="truncate font-mono text-[10px] text-muted-foreground">
-            {connection.username}@{connection.host}:{connection.port}
-          </span>
-          {connection.jumpHost && (
-            <span className="shrink-0 rounded bg-accent px-1 py-px text-[9px] text-muted-foreground">
-              经跳板机
-            </span>
-          )}
-        </div>
+      {toolbarSlot && createPortal(paneActions, toolbarSlot)}
 
-        <div className="ml-auto flex shrink-0 items-center gap-0.5">
-          {onOpenSftp && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              disabled={status !== "live"}
-              title="打开 SFTP（复用当前 SSH 会话）"
-              aria-label="打开 SFTP"
-              onClick={() => onOpenSftp(connection.id)}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <FolderClosed className="size-3.5" />
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            title={`搜索终端输出（${formatCombo("ctrl+shift+f")}）`}
-            aria-label="搜索终端输出"
-            onClick={() => setSearchOpen(true)}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <Search className="size-3.5" />
-          </Button>
-          {onSplitRow && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              disabled={!canSplit}
-              title={`左右分屏（${formatCombo(shortcut("splitColumn"))}）`}
-              aria-label="左右分屏"
-              onClick={onSplitRow}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <Columns2 className="size-3.5" />
-            </Button>
-          )}
-          {onSplitColumn && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              disabled={!canSplit}
-              title={`上下分屏（${formatCombo(shortcut("splitRow"))}）`}
-              aria-label="上下分屏"
-              onClick={onSplitColumn}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <Rows2 className="size-3.5" />
-            </Button>
-          )}
-          {onClosePane && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              title={`关闭窗格（${formatCombo(shortcut("closePane"))}）`}
-              aria-label="关闭窗格"
-              onClick={onClosePane}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <X className="size-3.5" />
-            </Button>
-          )}
-
-          {PTY_CAPABLE && (
+      {!singlePane && (
+        <div className="pane-toolbar flex h-9 shrink-0 items-center gap-1 border-b border-border bg-card pl-3 pr-2">
+          <div className="pane-identity flex min-w-0 items-center gap-2">
+            <strong className="pane-alias truncate text-[12px] font-medium text-foreground" title={connection.alias}>
+              {connection.alias}
+            </strong>
             <span
               className={cn(
-                "ml-1 rounded-full px-1.5 py-0.5 text-[9px] font-medium",
-                STATUS_TONE[status],
+                "pane-env shrink-0 text-[12px]",
+                ENV_TEXT[connection.environment],
               )}
             >
-              {reconnectInfo ? "等待重连" : STATUS_LABELS[status]}
+              {ENV_LABELS[connection.environment]}
             </span>
-          )}
-          {PTY_CAPABLE && hostKey && (
-            <span
-              className="ml-1 hidden max-w-40 truncate font-mono text-[9px] text-muted-foreground @3xl:inline"
-              title={`${hostKey.algorithm} ${hostKey.fingerprint}`}
-            >
-              {hostKey.known ? "密钥已信任" : "首次记录"} ·{" "}
-              {hostKey.fingerprint.slice(0, 16)}…
+            <span className="pane-host truncate font-mono text-[12px] text-muted-foreground">
+              {connection.username}@{connection.host}:{connection.port}
             </span>
-          )}
-          {PTY_CAPABLE && status === "connecting" && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={cancelConnect}
-              className="ml-1 text-[10.5px] font-normal"
-            >
-              取消
-            </Button>
-          )}
-          {PTY_CAPABLE && reconnectInfo && (
-            <span className="ml-1 text-[10.5px] text-muted-foreground">
-              自动重连 {reconnectInfo.attempt}/{reconnectInfo.max} ·{" "}
-              {reconnectInfo.seconds}s
-            </span>
-          )}
-          {PTY_CAPABLE && reconnectInfo && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => cancelReconnectRef.current(false)}
-              className="ml-1 text-[10.5px] font-normal"
-            >
-              取消重连
-            </Button>
-          )}
-          {PTY_CAPABLE && !reconnectInfo && (status === "error" || status === "closed") && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={reconnect}
-              className="ml-1 text-[10.5px] font-normal"
-            >
-              重新连接
-            </Button>
-          )}
-          {!PTY_CAPABLE && (
-            <Badge
-              variant="outline"
-              className="ml-1 h-5 rounded px-1.5 text-[9px] font-medium text-muted-foreground"
-            >
-              MCP · {MCP_ACCESS_LABELS[connection.mcpAccess]}
-            </Badge>
-          )}
-          {!PTY_CAPABLE && (
-            <button
-              type="button"
-              className={cn(
-                "ml-1 flex h-5 items-center gap-1 rounded-full border px-1.5 text-[9px] transition-colors",
-                agentMode
-                  ? "border-primary/40 bg-primary/15 text-primary"
-                  : "border-border bg-accent text-muted-foreground",
-              )}
-              onClick={toggleAgentMode}
-              title="切换命令来源身份，用于演示 MCP 授权与审批策略"
-            >
-              <span
-                className={cn(
-                  "size-1.5 rounded-full",
-                  agentMode ? "bg-primary" : "bg-muted-foreground",
-                )}
-              />
-              {agentMode ? "AI Agent" : "手动"}
-            </button>
-          )}
+            {connection.jumpHost && (
+              <span className="pane-jump shrink-0 text-[12px] text-muted-foreground">经跳板机</span>
+            )}
+          </div>
+          <div className="pane-tools ml-auto flex shrink-0 items-center gap-0.5">
+            {paneActions}
+          </div>
         </div>
-      </div>
+      )}
 
       {searchOpen && (
-        <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border bg-card px-3">
+        <div className="rx-reveal flex h-10 shrink-0 items-center gap-1 border-b border-border bg-card px-3">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <input
             ref={searchInputRef}
-            className="h-6 min-w-0 flex-1 border-0 bg-transparent px-1 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground"
+            className="h-7 min-w-0 flex-1 border-0 bg-transparent px-1.5 font-mono text-[12px] text-foreground outline-none placeholder:text-muted-foreground"
             value={searchQuery}
             placeholder="搜索终端输出…"
             spellCheck={false}

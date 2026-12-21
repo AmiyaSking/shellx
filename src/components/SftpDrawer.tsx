@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
@@ -14,7 +15,7 @@ import type {
 } from "../lib/types";
 import { Button } from "./ui/button";
 import ConfirmDialog from "./ConfirmDialog";
-import DrawerShell from "./shell/DrawerShell";
+import DockShell from "./shell/DockShell";
 import HostKeyDialog from "./HostKeyDialog";
 
 interface CachedSftpView {
@@ -592,7 +593,7 @@ export default function SftpDrawer({
   );
 
   return (
-    <DrawerShell
+    <DockShell
       open={open}
       onClose={onClose}
       label="SFTP 文件浏览"
@@ -606,7 +607,7 @@ export default function SftpDrawer({
             </p>
           </div>
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
-            ×
+            <X className="size-4" aria-hidden="true" />
           </Button>
         </div>
 
@@ -763,7 +764,7 @@ export default function SftpDrawer({
                     style={
                       progressPercent === null
                         ? undefined
-                        : { width: `${progressPercent}%` }
+                        : ({ "--progress": Math.max(0, Math.min(100, progressPercent)) / 100 } as CSSProperties)
                     }
                   />
                 </div>
@@ -906,6 +907,6 @@ export default function SftpDrawer({
             }}
           />
         )}
-    </DrawerShell>
+    </DockShell>
   );
 }

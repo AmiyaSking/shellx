@@ -110,7 +110,7 @@ export default function CommandPalette({
               >
                 <Server />
                 <span className="truncate">{connection.alias}</span>
-                <span className="ml-auto flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
+                <span className="ml-auto flex items-center gap-1.5 font-mono text-[12px] text-muted-foreground">
                   <span
                     className={cn(
                       "size-1.5 rounded-full",
@@ -148,7 +148,7 @@ export default function CommandPalette({
                   <SquareTerminal />
                   <span className="truncate">{title}</span>
                   {tab.id === activeTabId && (
-                    <span className="ml-auto text-[10px] text-primary">
+                    <span className="ml-auto text-[12px] text-primary">
                       当前
                     </span>
                   )}
@@ -177,7 +177,7 @@ export default function CommandPalette({
           </CommandItem>
           <CommandItem
             value="import-accessclient"
-            keywords={["导入", "accessclient", "齐治", "堡垒机", "winscp", "sftp"]}
+            keywords={["导入", "accessclient", "齐治", "堡垒机", "winscp"]}
             onSelect={() => run(onImportAccessClient)}
           >
             <Link2 />

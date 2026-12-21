@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import {
   useCallback,
   useMemo,
@@ -262,8 +263,8 @@ export default function ConnectionDrawer({
           </p>
         </div>
         <Button variant="ghost" size="icon-sm" onClick={requestClose} aria-label="关闭">
-          ×
-        </Button>
+            <X className="size-4" aria-hidden="true" />
+          </Button>
       </div>
 
       <form

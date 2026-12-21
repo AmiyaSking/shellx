@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import {
-  ArrowLeft,
   Bot,
+  Check,
   ChevronRight,
   Copy,
   Download,
@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { api, isTauri } from "../lib/api";
+import { deriveAuditView } from "../lib/auditView";
 import { writeClipboardText } from "../lib/clipboard";
 import {
   ACTION_LABELS,
@@ -30,14 +31,12 @@ import {
   type RiskLevel,
 } from "../lib/types";
 import { Button } from "./ui/button";
-import { PillGroup } from "./ui/pill-group";
 import { Switch } from "./ui/switch";
-import { ENV_DOT } from "./shell/env";
 
 interface Props {
+  active: boolean;
   initialFilter?: string;
   connections: Connection[];
-  onClose: () => void;
 }
 
 type RangeKey = "today" | "7d" | "30d" | "all";
@@ -70,6 +69,7 @@ const SOURCE_LABELS: Record<AuditSource, string> = {
 };
 
 const OPERATION_LABELS: Record<string, string> = {
+  other: "其他",
   "command.exec": "命令执行",
   "command.session": "命令会话",
   sftp: "SFTP",
@@ -110,9 +110,9 @@ const OUTCOME_TONE: Record<string, string> = {
 };
 
 const ACTION_TONE: Record<PolicyAction, string> = {
-  allow: "border-success/30 bg-success/10 text-success",
-  require_approval: "border-warning/30 bg-warning/10 text-warning",
-  block: "border-destructive/30 bg-destructive/10 text-destructive",
+  allow: "text-success",
+  require_approval: "text-warning",
+  block: "text-destructive",
 };
 
 const DEFAULT_FILTERS: Filters = {
@@ -180,11 +180,9 @@ function FilterSection({
   children: React.ReactNode;
 }) {
   return (
-    <section className="mb-4">
-      <h3 className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-        {title}
-      </h3>
-      <div className="flex flex-wrap gap-1">{children}</div>
+    <section className="audit-filter-group">
+      <h3>{title}</h3>
+      <div className="audit-filter-list">{children}</div>
     </section>
   );
 }
@@ -205,19 +203,13 @@ function FilterChip({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-[3px] text-[10.5px] font-medium transition-colors duration-150",
-        active
-          ? "border-primary/60 bg-primary/15 text-primary"
-          : "border-border/70 bg-secondary/30 text-muted-foreground hover:border-input hover:bg-accent hover:text-foreground",
-      )}
+      className={cn("audit-filter-row", active && "is-active")}
     >
-      {children}
-      {count !== undefined && (
-        <span className={cn("text-[9px]", active ? "text-primary/70" : "text-muted-foreground/60")}>
-          {count}
-        </span>
-      )}
+      <span className="audit-check" aria-hidden>
+        {active && <Check className="size-2.5" strokeWidth={3} />}
+      </span>
+      <span className="audit-filter-label">{children}</span>
+      {count !== undefined && <span className="audit-filter-count">{count}</span>}
     </button>
   );
 }
@@ -225,16 +217,12 @@ function FilterChip({
 function SourceBadge({ entry }: { entry: AuditEntry }) {
   const Icon = entry.source === "agent" ? Bot : entry.source === "system" ? Server : User;
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <Icon className="size-3 shrink-0 text-muted-foreground" />
+    <span className="audit-source">
+      <Icon className="size-3.5 shrink-0" aria-hidden />
       <span className="min-w-0">
-        <span className="block truncate text-[11px] text-foreground">
-          {SOURCE_LABELS[entry.source]}
-        </span>
+        <span className="audit-primary">{entry.source === "agent" ? "Agent" : SOURCE_LABELS[entry.source]}</span>
         {entry.source === "agent" && entry.clientName && (
-          <span className="block truncate text-[9.5px] text-muted-foreground">
-            {entry.clientName}
-          </span>
+          <span className="audit-secondary audit-client-name">{entry.clientName}</span>
         )}
       </span>
     </span>
@@ -243,17 +231,17 @@ function SourceBadge({ entry }: { entry: AuditEntry }) {
 
 function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3 text-[11px]">
-      <span className="w-16 shrink-0 text-muted-foreground">{label}</span>
-      <span className="min-w-0 flex-1 text-foreground">{children}</span>
+    <div className="audit-detail-row">
+      <span className="audit-detail-label">{label}</span>
+      <span className="audit-detail-value">{children}</span>
     </div>
   );
 }
 
 export default function AuditWorkspace({
+  active,
   initialFilter = "",
   connections,
-  onClose,
 }: Props) {
   const [filters, setFilters] = useState<Filters>(() => ({
     ...DEFAULT_FILTERS,
@@ -321,23 +309,26 @@ export default function AuditWorkspace({
     [buildQuery],
   );
 
+  // Only the visible page loads or refreshes audit data.
   useEffect(() => {
+    if (!active) return;
     const timer = window.setTimeout(() => {
       setSelected(null);
       void fetchPage(null, false);
     }, 220);
     return () => window.clearTimeout(timer);
-  }, [fetchPage]);
+  }, [active, fetchPage]);
 
   useEffect(() => {
-    if (!live) return;
+    if (!live || !active) return;
     const timer = window.setInterval(() => {
       void fetchPage(null, false, true);
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [fetchPage, live]);
+  }, [active, fetchPage, live]);
 
   useEffect(() => {
+    if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const typing =
@@ -349,18 +340,14 @@ export default function AuditWorkspace({
         searchRef.current?.focus();
         return;
       }
-      if (event.key === "Escape") {
-        if (selected) {
-          event.preventDefault();
-          setSelected(null);
-        } else {
-          onClose();
-        }
+      if (event.key === "Escape" && selected) {
+        event.preventDefault();
+        setSelected(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, selected]);
+  }, [active, selected]);
 
   type ListFilterKey =
     | "sources"
@@ -553,48 +540,64 @@ export default function AuditWorkspace({
     });
   }
 
+  const rangeIndex = Math.max(0, RANGE_OPTIONS.findIndex((option) => option.value === filters.range));
+  const selectedView = selected ? deriveAuditView(selected) : null;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-background">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2.5">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={onClose}
-          aria-label="返回终端"
-        >
-          <ArrowLeft className="size-4" />
-        </Button>
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-foreground">审计与活动</h2>
-          <p className="truncate text-[10.5px] text-muted-foreground">
-            桌面端与 MCP / Agent 的共享审计记录
-          </p>
+    <div
+      className="audit-workspace workspace-panel flex min-h-0 flex-1 flex-col bg-background"
+      hidden={!active}
+      data-active={active || undefined}
+      aria-label="审计与活动"
+    >
+      <header className="audit-header workspace-page-head">
+        <div className="audit-title workspace-page-heading">
+          <span className="workspace-kicker">审计 · 活动记录</span>
+          <h2>审计与活动</h2>
+          <p>桌面端与 MCP / Agent 的共享审计记录。命令、判定与策略依据都留在同一处。</p>
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <PillGroup
-            aria-label="时间范围"
-            size="xs"
-            value={filters.range}
-            onChange={(range) => setFilters((current) => ({ ...current, range }))}
-            options={RANGE_OPTIONS}
-          />
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <div className="audit-controls">
+          <div className="audit-range" role="radiogroup" aria-label="时间范围">
+            <span
+              className="audit-range-thumb"
+              aria-hidden
+              style={{ transform: `translate3d(${rangeIndex * 100}%, 0, 0)` }}
+            />
+            {RANGE_OPTIONS.map((option) => {
+              const active = filters.range === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  data-active={active || undefined}
+                  onClick={() =>
+                    setFilters((current) => ({ ...current, range: option.value }))
+                  }
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="audit-search">
+            <Search className="size-3.5 shrink-0" aria-hidden />
             <input
               ref={searchRef}
               value={filters.keyword}
+              aria-label="搜索审计记录"
               onChange={(event) =>
                 setFilters((current) => ({
                   ...current,
                   keyword: event.target.value,
                 }))
               }
-              placeholder="搜索命令 / 路径 / 连接…"
-              className="h-7 w-56 rounded-full border border-border bg-secondary/40 pl-7 pr-3 text-[11px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary/50 focus:bg-background"
+              placeholder="搜索命令、路径或连接"
             />
           </div>
-          <label className="flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
+          <label className="audit-live">
             <Switch
               aria-label="实时刷新"
               checked={live}
@@ -603,12 +606,8 @@ export default function AuditWorkspace({
             />
             实时
           </label>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void fetchPage(null, false, true)}
-          >
-            <RefreshCw className="size-3.5" />
+          <Button variant="ghost" size="sm" onClick={() => void fetchPage(null, false, true)}>
+            <RefreshCw className={cn("size-3.5", loading && "audit-refresh-spin")} />
             刷新
           </Button>
           {isTauri() && (
@@ -617,50 +616,21 @@ export default function AuditWorkspace({
               导出
             </Button>
           )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onClose}
-            aria-label="关闭审计"
-          >
-            <X className="size-4" />
-          </Button>
         </div>
-      </div>
+      </header>
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-4 py-1.5 text-[10.5px] text-muted-foreground">
-        <span>
-          共 <strong className="font-medium text-foreground">{matched}</strong> 条
-          {loading && " · 读取中…"}
-        </span>
-        <span className="text-border">|</span>
-        <span>拦截 {blockedCount}</span>
-        <span>待审批 {pendingCount}</span>
-        <span>MCP {mcpCount}</span>
-        <span>失败 {failedCount}</span>
-        {notice && <span className="text-success">{notice}</span>}
-        {error && <span className="text-destructive">{error}</span>}
-      </div>
-
-      <div className="@container flex min-h-0 flex-1">
-        <aside className="hidden w-[218px] shrink-0 overflow-y-auto border-r border-border bg-card/30 px-3 py-3 @2xl:block">
-          <div className="mb-3 flex flex-wrap gap-1">
-            <FilterChip active={false} onClick={() => applyPreset("mcp")}>
-              MCP 活动
-            </FilterChip>
-            <FilterChip active={false} onClick={() => applyPreset("approvals")}>
-              审批与拦截
-            </FilterChip>
-            <FilterChip active={false} onClick={() => applyPreset("prod")}>
-              生产高危
-            </FilterChip>
-            <FilterChip active={false} onClick={() => applyPreset("failures")}>
-              失败记录
-            </FilterChip>
-            <FilterChip active={false} onClick={() => applyPreset("today")}>
-              今天
-            </FilterChip>
-          </div>
+      <div className="audit-body flex min-h-0 flex-1">
+        <aside className="audit-filters rx-scroll" aria-label="审计筛选">
+          <section className="audit-filter-group audit-preset-group">
+            <h3>快捷视图</h3>
+            <div className="audit-presets">
+              <button type="button" className="audit-preset" onClick={() => applyPreset("mcp")}>MCP 活动</button>
+              <button type="button" className="audit-preset" onClick={() => applyPreset("approvals")}>审批与拦截</button>
+              <button type="button" className="audit-preset" onClick={() => applyPreset("prod")}>生产高危</button>
+              <button type="button" className="audit-preset" onClick={() => applyPreset("failures")}>失败记录</button>
+              <button type="button" className="audit-preset" onClick={() => applyPreset("today")}>今天</button>
+            </div>
+          </section>
 
           <FilterSection title="来源">
             {(["user", "agent", "system"] as AuditSource[]).map((value) => (
@@ -683,7 +653,6 @@ export default function AuditWorkspace({
                 count={facets.environments[value] ?? 0}
                 onClick={() => toggleList("environments", value)}
               >
-                <span className={cn("size-1.5 rounded-full", ENV_DOT[value])} />
                 {ENV_LABELS[value]}
               </FilterChip>
             ))}
@@ -701,7 +670,7 @@ export default function AuditWorkspace({
               </FilterChip>
             ))}
             {operationOptions.length === 0 && (
-              <span className="text-[10px] text-muted-foreground/60">暂无</span>
+              <span className="audit-filter-empty">暂无记录</span>
             )}
           </FilterSection>
 
@@ -713,7 +682,6 @@ export default function AuditWorkspace({
                 count={facets.outcomes[value]}
                 onClick={() => toggleList("outcomes", value)}
               >
-                <span className={OUTCOME_TONE[value] ?? ""}>●</span>
                 {OUTCOME_LABELS[value] ?? value}
               </FilterChip>
             ))}
@@ -732,19 +700,17 @@ export default function AuditWorkspace({
             ))}
           </FilterSection>
 
-          <FilterSection title="判定 / 审批">
-            {(["allow", "require_approval", "block"] as PolicyAction[]).map(
-              (value) => (
-                <FilterChip
-                  key={value}
-                  active={filters.actions.includes(value)}
-                  count={facets.actions[value] ?? 0}
-                  onClick={() => toggleList("actions", value)}
-                >
-                  {ACTION_LABELS[value]}
-                </FilterChip>
-              ),
-            )}
+          <FilterSection title="判定与审批">
+            {(["allow", "require_approval", "block"] as PolicyAction[]).map((value) => (
+              <FilterChip
+                key={value}
+                active={filters.actions.includes(value)}
+                count={facets.actions[value] ?? 0}
+                onClick={() => toggleList("actions", value)}
+              >
+                {ACTION_LABELS[value]}
+              </FilterChip>
+            ))}
             {(["approved", "rejected"] as ApprovalDecision[]).map((value) => (
               <FilterChip
                 key={value}
@@ -757,16 +723,18 @@ export default function AuditWorkspace({
             ))}
           </FilterSection>
 
-          <FilterSection title="连接">
+          <section className="audit-filter-group">
+            <h3>连接</h3>
             <select
               value={filters.connectionId}
+              aria-label="按连接筛选"
               onChange={(event) =>
                 setFilters((current) => ({
                   ...current,
                   connectionId: event.target.value,
                 }))
               }
-              className="h-7 w-full rounded-lg border border-border bg-secondary/40 px-2 text-[11px] text-foreground outline-none focus:border-primary/50"
+              className="audit-select"
             >
               <option value="">全部连接</option>
               {connections.map((connection) => (
@@ -775,7 +743,7 @@ export default function AuditWorkspace({
                 </option>
               ))}
             </select>
-          </FilterSection>
+          </section>
 
           {clientOptions.length > 0 && (
             <FilterSection title="MCP 客户端">
@@ -797,66 +765,84 @@ export default function AuditWorkspace({
             </FilterSection>
           )}
 
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="mt-1 text-[10.5px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-          >
-            清除全部筛选
-          </button>
+          {activeFilterCount > 0 && (
+            <button type="button" onClick={clearFilters} className="audit-clear-all">
+              清除全部筛选
+            </button>
+          )}
         </aside>
 
-        <div className="relative flex min-w-0 flex-1 flex-col">
-          <div className="flex min-h-8 flex-wrap items-center gap-1.5 border-b border-border/60 px-3 py-1">
-            <span className="text-[10px] text-muted-foreground">
-              筛选 {activeFilterCount > 0 ? activeFilterCount : "无"}
-            </span>
-            {activeChips.map((chip) => (
-              <button
-                key={chip.key}
-                type="button"
-                onClick={chip.clear}
-                className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-[10px] text-primary transition-colors hover:bg-primary/20"
-              >
-                {chip.label}
-                <X className="size-2.5" />
-              </button>
-            ))}
+        <div className={cn("audit-main", selected && "has-detail")}>
+          <div className="audit-stats">
+            <div className="audit-stat">
+              <span>记录总数</span>
+              <strong>{matched.toLocaleString("zh-CN")}</strong>
+            </div>
+            <div className="audit-stat">
+              <span>拦截</span>
+              <strong>{blockedCount}</strong>
+            </div>
+            <div className="audit-stat">
+              <span>待审批</span>
+              <strong>{pendingCount}</strong>
+            </div>
+            <div className="audit-stat">
+              <span>MCP 活动</span>
+              <strong>{mcpCount}</strong>
+            </div>
+            <div className="audit-stat">
+              <span>失败</span>
+              <strong>{failedCount}</strong>
+            </div>
+            <div className="audit-stat-msg" aria-live="polite">
+              {loading && <span>读取中…</span>}
+              {notice && <span className="text-success">{notice}</span>}
+              {error && <span className="text-destructive">{error}</span>}
+            </div>
+          </div>
+
+          <div className="audit-activebar">
+            <span className="audit-active-label">已筛选</span>
+            {activeChips.length === 0 ? (
+              <span className="audit-active-empty">未应用条件，显示所选时间范围内的全部记录</span>
+            ) : (
+              activeChips.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={chip.clear}
+                  className="audit-token"
+                  title={`移除筛选：${chip.label}`}
+                >
+                  {chip.label}
+                  <X className="size-3" aria-hidden />
+                </button>
+              ))
+            )}
             {activeChips.length > 0 && (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="ml-1 text-[10px] text-muted-foreground hover:text-foreground"
-              >
-                清除
+              <button type="button" onClick={clearFilters} className="audit-clear-link">
+                清除全部
               </button>
             )}
           </div>
 
-          <div className="@container min-h-0 flex-1 overflow-auto">
-            <table className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-xs">
-              <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur">
-                <tr className="text-[9.5px] uppercase tracking-[0.1em] text-muted-foreground">
-                  <th className="px-3 py-2 font-medium">时间</th>
-                  <th className="px-2 py-2 font-medium">来源</th>
-                  <th className="hidden px-2 py-2 font-medium @2xl:table-cell">
-                    连接
-                  </th>
-                  <th className="px-2 py-2 font-medium">操作</th>
-                  <th className="hidden px-2 py-2 font-medium @3xl:table-cell">
-                    风险
-                  </th>
-                  <th className="px-2 py-2 font-medium">判定</th>
-                  <th className="hidden px-2 py-2 font-medium @4xl:table-cell">
-                    结果
-                  </th>
-                  <th className="w-7 px-1 py-2" />
+          <div className="audit-table-wrap rx-scroll">
+            <table className="audit-table">
+              <thead>
+                <tr>
+                  <th className="audit-col-time">时间</th>
+                  <th className="audit-col-source">来源</th>
+                  <th className="audit-col-conn audit-col">连接</th>
+                  <th className="audit-col-op">操作</th>
+                  <th className="audit-col-risk audit-col">风险</th>
+                  <th className="audit-col-decision">判定</th>
+                  <th className="audit-col-outcome audit-col">结果</th>
+                  <th className="audit-col-arrow" aria-label="详情" />
                 </tr>
               </thead>
               <tbody>
                 {entries.map((entry) => {
-                  const operation = entry.operation ?? "other";
-                  const outcome = entry.outcome ?? "allowed";
+                  const { operation, outcome } = deriveAuditView(entry);
                   return (
                     <tr
                       key={entry.id}
@@ -868,96 +854,66 @@ export default function AuditWorkspace({
                           setSelected(entry);
                         }
                       }}
-                      className={cn(
-                        "cursor-pointer border-t border-border/50 transition-colors hover:bg-accent/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                        selected?.id === entry.id && "bg-accent/60",
-                      )}
+                      className={cn("audit-row", selected?.id === entry.id && "is-selected")}
                     >
-                      <td className="whitespace-nowrap px-3 py-2 align-top font-mono text-[10px] text-muted-foreground">
-                        {formatTime(entry.timestamp)}
-                      </td>
-                      <td className="max-w-[130px] px-2 py-2 align-top">
+                      <td className="audit-td audit-time">{formatTime(entry.timestamp)}</td>
+                      <td className="audit-td audit-col-source">
                         <SourceBadge entry={entry} />
                       </td>
-                      <td className="hidden max-w-[150px] px-2 py-2 align-top @2xl:table-cell">
-                        <div className="truncate text-[11px] text-foreground">
-                          {entry.connectionAlias ?? "—"}
-                        </div>
+                      <td className="audit-td audit-col audit-col-conn">
+                        <div className="audit-primary">{entry.connectionAlias ?? "—"}</div>
                         {entry.environment && (
-                          <div className="flex items-center gap-1 text-[9.5px] text-muted-foreground">
-                            <span
-                              className={cn(
-                                "size-1.5 rounded-full",
-                                ENV_DOT[entry.environment],
-                              )}
-                            />
-                            {ENV_LABELS[entry.environment]}
-                          </div>
+                          <div className="audit-secondary">{ENV_LABELS[entry.environment]}</div>
                         )}
                       </td>
-                      <td className="max-w-[260px] px-2 py-2 align-top">
-                        <div className="truncate text-[11px] font-medium text-foreground">
+                      <td className="audit-td audit-col-op">
+                        <div className="audit-op-title">
                           {OPERATION_LABELS[operation] ?? operation}
-                          {entry.tool && (
-                            <span className="ml-1 font-normal text-muted-foreground">
-                              · {entry.tool}
-                            </span>
-                          )}
+                          {entry.tool && <span className="audit-op-tool"> · {entry.tool}</span>}
                         </div>
-                        <div className="truncate text-[9.5px] text-muted-foreground">
-                          {entry.command ?? entry.target ?? entry.detail}
+                        <div className="audit-op-command">
+                          {entry.command ?? entry.target ?? entry.detail ?? "—"}
                         </div>
                       </td>
-                      <td className="hidden px-2 py-2 align-top @3xl:table-cell">
+                      <td className="audit-td audit-col audit-col-risk">
                         {entry.risk ? (
                           <span
                             className={cn(
-                              "inline-flex rounded-full px-1.5 py-0.5 text-[9.5px]",
-                              entry.risk === "critical"
-                                ? "bg-destructive/15 text-destructive"
-                                : entry.risk === "high"
-                                  ? "bg-warning/15 text-warning"
-                                  : "bg-secondary text-muted-foreground",
+                              "audit-risk-text",
+                              entry.risk === "critical" && "is-critical",
+                              entry.risk === "high" && "is-high",
                             )}
                           >
                             {RISK_LABELS[entry.risk]}
                           </span>
                         ) : (
-                          <span className="text-muted-foreground/60">—</span>
+                          <span className="audit-placeholder">—</span>
                         )}
                       </td>
-                      <td className="px-2 py-2 align-top">
-                        <span
-                          className={cn(
-                            "inline-flex rounded-full border px-1.5 py-0.5 text-[9.5px]",
-                            ACTION_TONE[entry.action],
-                          )}
-                        >
+                      <td className="audit-td">
+                        <span className={cn("audit-decision", ACTION_TONE[entry.action])}>
                           {ACTION_LABELS[entry.action]}
                         </span>
-                        {entry.approval && (
-                          <div className="mt-0.5 text-[9px] text-muted-foreground">
+                        {entry.approval && !(entry.approval === "rejected" && outcome === "rejected") && (
+                          <div className="audit-submeta">
                             {entry.approval === "approved" ? "已批准" : "已拒绝"}
                           </div>
                         )}
                       </td>
-                      <td className="hidden px-2 py-2 align-top @4xl:table-cell">
-                        <span
-                          className={cn(
-                            "text-[10px]",
-                            OUTCOME_TONE[outcome] ?? "text-muted-foreground",
-                          )}
-                        >
+                      <td className="audit-td audit-col audit-col-outcome">
+                        <span className={cn("audit-outcome", OUTCOME_TONE[outcome] ?? "text-muted-foreground")}>
                           {OUTCOME_LABELS[outcome] ?? outcome}
                         </span>
-                        <div className="text-[9px] text-muted-foreground">
-                          {entry.exitCode != null && `exit ${entry.exitCode}`}
-                          {entry.exitCode != null && entry.durationMs != null && " · "}
-                          {entry.durationMs != null && `${entry.durationMs}ms`}
-                        </div>
+                        {(entry.exitCode != null || entry.durationMs != null) && (
+                          <div className="audit-submeta">
+                            {entry.exitCode != null && `exit ${entry.exitCode}`}
+                            {entry.exitCode != null && entry.durationMs != null && " · "}
+                            {entry.durationMs != null && `${entry.durationMs}ms`}
+                          </div>
+                        )}
                       </td>
-                      <td className="px-1 py-2 align-top text-muted-foreground">
-                        <ChevronRight className="size-3.5" />
+                      <td className="audit-td audit-chevron">
+                        <ChevronRight className="size-3.5" aria-hidden />
                       </td>
                     </tr>
                   );
@@ -966,13 +922,9 @@ export default function AuditWorkspace({
             </table>
 
             {!loading && entries.length === 0 && (
-              <div className="flex flex-col items-center justify-center gap-2 px-6 py-16 text-center">
-                <p className="text-sm font-medium text-foreground">
-                  没有匹配的审计记录
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  调整时间范围或清除筛选后再试。
-                </p>
+              <div className="audit-empty">
+                <p className="audit-empty-title">没有匹配的审计记录</p>
+                <p className="audit-empty-copy">调整时间范围或清除筛选后再试。</p>
                 {activeFilterCount > 0 && (
                   <Button variant="outline" size="sm" onClick={clearFilters}>
                     清除筛选
@@ -982,13 +934,13 @@ export default function AuditWorkspace({
             )}
 
             {loading && entries.length === 0 && (
-              <div className="px-6 py-16 text-center text-[11px] text-muted-foreground">
-                读取审计记录中…
+              <div className="audit-empty">
+                <p className="audit-empty-copy">读取审计记录中…</p>
               </div>
             )}
 
             {hasMore && (
-              <div className="flex justify-center px-4 py-3">
+              <div className="audit-more">
                 <Button
                   variant="outline"
                   size="sm"
@@ -1002,17 +954,15 @@ export default function AuditWorkspace({
           </div>
 
           {selected && (
-            <aside className="absolute inset-y-0 right-0 z-20 flex w-[min(380px,92%)] flex-col border-l border-border bg-card shadow-2xl motion-safe:animate-in motion-safe:slide-in-from-right-4">
-              <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+            <aside className="audit-detail" aria-label="审计详情">
+              <div className="audit-detail-head">
                 <div className="min-w-0">
-                  <h3 className="truncate text-sm font-semibold text-foreground">
-                    {OPERATION_LABELS[selected.operation ?? ""] ??
-                      selected.operation ??
+                  <h3>
+                    {OPERATION_LABELS[selectedView?.operation ?? ""] ??
+                      selectedView?.operation ??
                       "审计详情"}
                   </h3>
-                  <p className="truncate text-[10px] text-muted-foreground">
-                    {formatTime(selected.timestamp)}
-                  </p>
+                  <p>{formatTime(selected.timestamp)}</p>
                 </div>
                 <Button
                   variant="ghost"
@@ -1024,39 +974,32 @@ export default function AuditWorkspace({
                 </Button>
               </div>
 
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-                <div className="flex flex-wrap gap-1.5">
-                  <span
-                    className={cn(
-                      "rounded-full border px-2 py-0.5 text-[10px]",
-                      ACTION_TONE[selected.action],
-                    )}
-                  >
+              <div className="audit-detail-body rx-scroll">
+                <div className="audit-verdict">
+                  <span className={cn("audit-decision", ACTION_TONE[selected.action])}>
                     {ACTION_LABELS[selected.action]}
                   </span>
                   {selected.risk && (
-                    <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] text-muted-foreground">
-                      {RISK_LABELS[selected.risk]}
-                    </span>
+                    <>
+                      <span className="audit-verdict-sep">·</span>
+                      <span>风险 {RISK_LABELS[selected.risk]}</span>
+                    </>
                   )}
-                  {selected.outcome && (
-                    <span
-                      className={cn(
-                        "rounded-full bg-secondary px-2 py-0.5 text-[10px]",
-                        OUTCOME_TONE[selected.outcome] ?? "text-muted-foreground",
-                      )}
-                    >
-                      {OUTCOME_LABELS[selected.outcome] ?? selected.outcome}
-                    </span>
+                  {selectedView?.outcome && (
+                    <>
+                      <span className="audit-verdict-sep">·</span>
+                      <span>{OUTCOME_LABELS[selectedView.outcome] ?? selectedView.outcome}</span>
+                    </>
                   )}
-                  {selected.approval && (
-                    <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] text-muted-foreground">
-                      {selected.approval === "approved" ? "已批准" : "已拒绝"}
-                    </span>
+                  {selected.approval && !(selected.approval === "rejected" && selectedView?.outcome === "rejected") && (
+                    <>
+                      <span className="audit-verdict-sep">·</span>
+                      <span>{selected.approval === "approved" ? "已批准" : "已拒绝"}</span>
+                    </>
                   )}
                 </div>
 
-                <div className="space-y-1.5 rounded-lg border border-border bg-background/40 p-3">
+                <div className="audit-meta">
                   <DetailRow label="来源">
                     {SOURCE_LABELS[selected.source]}
                     {selected.clientName
@@ -1065,83 +1008,62 @@ export default function AuditWorkspace({
                   </DetailRow>
                   <DetailRow label="连接">
                     {selected.connectionAlias ?? "—"}
-                    {selected.environment
-                      ? ` · ${ENV_LABELS[selected.environment]}`
-                      : ""}
+                    {selected.environment ? ` · ${ENV_LABELS[selected.environment]}` : ""}
                   </DetailRow>
-                  <DetailRow label="工具">
-                    {selected.tool ?? "—"}
-                  </DetailRow>
+                  <DetailRow label="工具">{selected.tool ?? "—"}</DetailRow>
                   <DetailRow label="结果">
                     {selected.exitCode != null
                       ? `exit ${selected.exitCode}`
-                      : (OUTCOME_LABELS[selected.outcome ?? ""] ??
-                        selected.outcome ??
-                        "—")}
+                      : (OUTCOME_LABELS[selectedView?.outcome ?? ""] ?? selectedView?.outcome ?? "—")}
                     {selected.durationMs != null && ` · ${selected.durationMs}ms`}
                   </DetailRow>
                   {selected.sessionId && (
                     <DetailRow label="会话">
-                      <code className="text-[10px]">{selected.sessionId}</code>
+                      <code>{selected.sessionId}</code>
                     </DetailRow>
                   )}
                   {selected.mcpSessionId && (
                     <DetailRow label="MCP 会话">
-                      <code className="text-[10px]">{selected.mcpSessionId}</code>
+                      <code>{selected.mcpSessionId}</code>
                     </DetailRow>
                   )}
                 </div>
 
-                <div>
-                  <div className="mb-1 flex items-center justify-between">
-                    <h4 className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-                      命令 / 详情
-                    </h4>
+                <section className="audit-detail-section">
+                  <div className="audit-section-head">
+                    <h4>命令 / 详情</h4>
                     <button
                       type="button"
-                      onClick={() =>
-                        void writeClipboardText(
-                          selected.command ?? selected.detail,
-                        )
-                      }
-                      className="inline-flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground"
+                      onClick={() => void writeClipboardText(selected.command ?? selected.detail)}
+                      className="audit-copy"
                     >
-                      <Copy className="size-3" />
+                      <Copy className="size-3.5" />
                       复制
                     </button>
                   </div>
-                  <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-border bg-background/50 p-3 font-mono text-[10.5px] leading-relaxed text-foreground">
-                    {selected.command ?? selected.detail}
-                  </pre>
+                  <pre className="audit-command">{selected.command ?? selected.detail}</pre>
                   {selected.command && (
-                    <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted-foreground">
-                      {selected.detail}
-                    </p>
+                    <p className="audit-detail-note">{selected.detail}</p>
                   )}
-                </div>
+                </section>
 
                 {(selected.ruleId || (selected.reasons?.length ?? 0) > 0) && (
-                  <div>
-                    <h4 className="mb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
-                      策略
-                    </h4>
+                  <section className="audit-detail-section">
+                    <div className="audit-section-head">
+                      <h4>策略依据</h4>
+                    </div>
                     {selected.ruleId && (
-                      <p className="text-[10.5px] text-foreground">
-                        规则：<code>{selected.ruleId}</code>
+                      <p className="audit-rule">
+                        规则 <code>{selected.ruleId}</code>
                       </p>
                     )}
                     {selected.reasons?.map((reason) => (
-                      <p
-                        key={reason}
-                        className="mt-1 text-[10.5px] leading-relaxed text-muted-foreground"
-                      >
-                        · {reason}
-                      </p>
+                      <p key={reason} className="audit-reason">{reason}</p>
                     ))}
-                  </div>
+                  </section>
                 )}
 
-                <div className="flex flex-wrap gap-2">
+                <div className="audit-detail-actions">
                   <Button
                     variant="outline"
                     size="sm"
@@ -1161,22 +1083,16 @@ export default function AuditWorkspace({
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() =>
-                      void writeClipboardText(JSON.stringify(selected, null, 2))
-                    }
+                    onClick={() => void writeClipboardText(JSON.stringify(selected, null, 2))}
                   >
                     <Copy className="size-3.5" />
                     复制 JSON
                   </Button>
                 </div>
 
-                <details className="rounded-lg border border-border bg-background/40">
-                  <summary className="cursor-pointer px-3 py-2 text-[10px] font-medium text-muted-foreground">
-                    原始 JSON
-                  </summary>
-                  <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all border-t border-border p-3 font-mono text-[10px] leading-relaxed text-muted-foreground">
-                    {JSON.stringify(selected, null, 2)}
-                  </pre>
+                <details className="audit-raw">
+                  <summary>原始 JSON</summary>
+                  <pre>{JSON.stringify(selected, null, 2)}</pre>
                 </details>
               </div>
             </aside>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import {
   comboFromEvent,
@@ -24,23 +24,35 @@ import type { AccessClientHandlerStatus } from "../lib/types";
 import { Button } from "./ui/button";
 import { PillGroup } from "./ui/pill-group";
 import { Switch } from "./ui/switch";
-import DrawerShell from "./shell/DrawerShell";
-
 interface Props {
-  open: boolean;
-  onClose: () => void;
+  active: boolean;
 }
+
+const SETTINGS_SECTIONS = [
+  { id: "appearance", label: "外观主题" },
+  { id: "terminal", label: "终端" },
+  { id: "clipboard", label: "剪贴板与安全" },
+  { id: "access-client", label: "AccessClient" },
+  { id: "redaction", label: "输出脱敏" },
+  { id: "window", label: "窗口与后台" },
+  { id: "shortcuts", label: "快捷键" },
+  { id: "sessions", label: "会话与日志" },
+] as const;
+
+type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"];
 
 const SCROLLBACK_OPTIONS = [1000, 5000, 10000, 30000, 100000];
 
-const THEME_SWATCH: Record<ThemeId, string> = {
-  midnight: "linear-gradient(135deg, #08090a 0 55%, #7c8cff 55%)",
-  graphite: "linear-gradient(135deg, #0b0b0c 0 55%, #e6b566 55%)",
-  nord: "linear-gradient(135deg, #242933 0 55%, #88c0d0 55%)",
-  daylight: "linear-gradient(135deg, #f6f7f9 0 55%, #4f5bd5 55%)",
+const THEME_PREVIEW: Record<ThemeId, { bg: string; chrome: string; fg: string; muted: string; accent: string; line: string }> = {
+  midnight: { bg: "#0d0d0f", chrome: "#19191c", fg: "#f4f1ea", muted: "#6d685f", accent: "#e8a274", line: "rgba(244,241,234,0.12)" },
+  graphite: { bg: "#131312", chrome: "#22221f", fg: "#f2efe8", muted: "#797369", accent: "#e8b468", line: "rgba(242,239,232,0.13)" },
+  nord: { bg: "#262c38", chrome: "#323b4b", fg: "#edf1f7", muted: "#7f8da5", accent: "#92cbd9", line: "rgba(218,228,243,0.16)" },
+  daylight: { bg: "#fbf9f4", chrome: "#ece7dd", fg: "#211d18", muted: "#a39a8c", accent: "#96502a", line: "rgba(33,29,24,0.14)" },
 };
 
-export default function SettingsDrawer({ open, onClose }: Props) {
+export default function SettingsDrawer({ active }: Props) {
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>("appearance");
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [redactionText, setRedactionText] = useState("");
   const [redactionBusy, setRedactionBusy] = useState(false);
@@ -67,7 +79,7 @@ export default function SettingsDrawer({ open, onClose }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     let cancelled = false;
     void api
       .getRedactionRules()
@@ -80,10 +92,10 @@ export default function SettingsDrawer({ open, onClose }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [active]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     let cancelled = false;
     setAccessClientHandlerError(null);
     void api
@@ -97,10 +109,20 @@ export default function SettingsDrawer({ open, onClose }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [active]);
+
+  // Leaving the page abandons shortcut capture; no listener outlives the page.
+  useEffect(() => {
+    if (!active) {
+      setRecordingShortcut(null);
+      setShortcutError(null);
+    }
+  }, [active]);
 
   useEffect(() => {
-    if (!recordingShortcut) return;
+    if (!recordingShortcut || !active) return;
+    const root = document.documentElement;
+    root.dataset.shortcutRecording = "true";
     const onKey = (event: KeyboardEvent) => {
       event.preventDefault();
       event.stopPropagation();
@@ -142,8 +164,11 @@ export default function SettingsDrawer({ open, onClose }: Props) {
       setShortcutError(null);
     };
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [recordingShortcut, settings]);
+    return () => {
+      delete root.dataset.shortcutRecording;
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [recordingShortcut, settings, active]);
 
   const resetShortcuts = () => {
     const next = { ...settings, shortcuts: defaultShortcuts() };
@@ -208,43 +233,131 @@ export default function SettingsDrawer({ open, onClose }: Props) {
     saveSettings(next);
   };
 
-  return (
-    <DrawerShell open={open} onClose={onClose} label="设置">
-        <div className="drawer-head">
-          <div>
-            <h2>设置</h2>
-            <p className="muted">终端外观与剪贴板行为，保存在本机。</p>
-          </div>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
-            ×
-          </Button>
-        </div>
+  const jumpToSection = (id: SettingsSectionId) => {
+    const container = scrollRef.current;
+    const target = document.getElementById("settings-" + id);
+    if (!container || !target) return;
+    setActiveSection(id);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  };
 
+  const trackSettingsScroll = () => {
+    const container = scrollRef.current;
+    if (!container) return;
+    const top = container.getBoundingClientRect().top;
+    let current: SettingsSectionId = SETTINGS_SECTIONS[0].id;
+    for (const item of SETTINGS_SECTIONS) {
+      const section = document.getElementById("settings-" + item.id);
+      if (section && section.getBoundingClientRect().top - top <= 96) {
+        current = item.id;
+      }
+    }
+    const atBottom =
+      container.scrollTop + container.clientHeight >= container.scrollHeight - 4;
+    if (atBottom && container.scrollHeight > container.clientHeight + 8) {
+      current = SETTINGS_SECTIONS[SETTINGS_SECTIONS.length - 1].id;
+    }
+    setActiveSection((previous) => (previous === current ? previous : current));
+  };
+
+  return (
+    <section
+      className="settings-page workspace-panel"
+      aria-label="设置"
+      hidden={!active}
+      data-active={active || undefined}
+    >
+      <header className="workspace-page-head settings-page-head">
+        <div className="workspace-page-heading">
+          <span className="workspace-kicker">ShellX · 本机偏好</span>
+          <h2>设置</h2>
+          <p>终端外观、剪贴板与安全策略。修改立即生效，仅保存在这台设备。</p>
+        </div>
+        <span className="settings-local-note">自动保存 · 仅本机</span>
+      </header>
+
+      <div className="settings-shell">
+        <nav className="settings-nav" aria-label="设置分区">
+          <span className="settings-nav-title">偏好分类</span>
+          {SETTINGS_SECTIONS.map((item, index) => {
+            const selected = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className="settings-nav-item"
+                data-active={selected || undefined}
+                aria-current={selected ? "location" : undefined}
+                onClick={() => jumpToSection(item.id)}
+              >
+                <span className="settings-nav-index" aria-hidden>
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div
+          ref={scrollRef}
+          className="settings-scroll rx-scroll"
+          onScroll={trackSettingsScroll}
+        >
         <div className="settings-body">
-          <section className="settings-section">
+          <section id="settings-appearance" data-settings-section="appearance" className="settings-section">
             <h3>外观主题</h3>
 
-            <PillGroup
-              aria-label="界面主题"
-              value={settings.theme}
-              onChange={(theme) => update({ theme })}
-              options={THEMES.map((theme) => ({
-                value: theme.id,
-                label: theme.label,
-                title: theme.description,
-                dotClassName: "size-2.5 ring-1 ring-black/20",
-                dotStyle: { background: THEME_SWATCH[theme.id] },
-              }))}
-            />
-            <p className="muted small" style={{ marginTop: 8 }}>
-              {
-                THEMES.find((theme) => theme.id === settings.theme)
-                  ?.description
-              }
-            </p>
+            <div className="theme-grid" role="radiogroup" aria-label="界面主题">
+              {THEMES.map((theme) => {
+                const preview = THEME_PREVIEW[theme.id];
+                const selected = settings.theme === theme.id;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    data-selected={selected || undefined}
+                    className="theme-card"
+                    title={theme.description}
+                    onClick={() => update({ theme: theme.id })}
+                  >
+                    <span
+                      className="theme-preview"
+                      aria-hidden
+                      style={{ background: preview.bg, borderColor: preview.line }}
+                    >
+                      <span className="theme-preview-rail" style={{ background: preview.chrome, borderColor: preview.line }}>
+                        <i style={{ background: preview.accent }} />
+                        <i style={{ background: preview.muted }} />
+                        <i style={{ background: preview.muted }} />
+                      </span>
+                      <span className="theme-preview-main">
+                        <span className="theme-preview-bar" style={{ background: preview.chrome, borderColor: preview.line }}>
+                          <i style={{ background: preview.fg }} />
+                          <i style={{ background: preview.muted }} />
+                        </span>
+                        <span className="theme-preview-lines">
+                          <i style={{ background: preview.fg, width: "44%" }} />
+                          <i style={{ background: preview.muted, width: "70%" }} />
+                          <i style={{ background: preview.accent, width: "30%" }} />
+                          <i style={{ background: preview.muted, width: "56%" }} />
+                        </span>
+                      </span>
+                    </span>
+                    <span className="theme-card-copy">
+                      <strong>{theme.label}</strong>
+                      <span>{theme.description}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </section>
 
-          <section className="settings-section">
+          <section id="settings-terminal" data-settings-section="terminal" className="settings-section">
             <h3>终端</h3>
 
             <label className="settings-row">
@@ -260,7 +373,7 @@ export default function SettingsDrawer({ open, onClose }: Props) {
                 value={settings.fontSize}
                 onChange={(event) => update({ fontSize: Number(event.target.value) })}
               />
-              <span className="settings-value">{settings.fontSize}</span>
+              <span className="settings-value">{settings.fontSize} px</span>
             </label>
 
             <div className="settings-row settings-row-stacked">
@@ -293,7 +406,7 @@ export default function SettingsDrawer({ open, onClose }: Props) {
             </label>
           </section>
 
-          <section className="settings-section">
+          <section id="settings-clipboard" data-settings-section="clipboard" className="settings-section">
             <h3>剪贴板与安全</h3>
 
             <label className="settings-row">
@@ -323,7 +436,7 @@ export default function SettingsDrawer({ open, onClose }: Props) {
             </label>
           </section>
 
-          <section className="settings-section">
+          <section id="settings-access-client" data-settings-section="access-client" className="settings-section">
             <h3>AccessClient 自动接管</h3>
             <p className="muted small">
               开启后，齐治门户的「访问」会直接唤起 ShellX，不需要再从网页请求里复制
@@ -375,7 +488,7 @@ export default function SettingsDrawer({ open, onClose }: Props) {
             )}
           </section>
 
-          <section className="settings-section">
+          <section id="settings-redaction" data-settings-section="redaction" className="settings-section">
             <h3>输出脱敏</h3>
             <p className="muted small">
               命令输出交给 Agent 或写入审计前会先脱敏；内置规则始终生效，自定义规则每行一条正则，命中内容替换为
@@ -402,7 +515,7 @@ export default function SettingsDrawer({ open, onClose }: Props) {
             </div>
           </section>
 
-          <section className="settings-section">
+          <section id="settings-window" data-settings-section="window" className="settings-section">
             <h3>窗口与后台</h3>
 
             <div className="settings-row settings-row-stacked">
@@ -441,7 +554,7 @@ export default function SettingsDrawer({ open, onClose }: Props) {
             </label>
           </section>
 
-          <section className="settings-section">
+          <section id="settings-shortcuts" data-settings-section="shortcuts" className="settings-section">
             <h3>快捷键</h3>
             <p className="muted small">
               点击「修改」后按下组合键，需包含 Ctrl / Alt / Cmd；终端内的搜索与字号快捷键保持固定。
@@ -462,7 +575,7 @@ export default function SettingsDrawer({ open, onClose }: Props) {
                     </span>
                   </span>
                   <kbd
-                    className={`rounded border border-border px-1.5 py-0.5 font-mono text-[10px] ${
+                    className={`rx-kbd h-auto min-h-5 py-1 ${
                       recording
                         ? "bg-primary/10 text-primary"
                         : "bg-accent text-muted-foreground"
@@ -491,7 +604,7 @@ export default function SettingsDrawer({ open, onClose }: Props) {
             </div>
           </section>
 
-          <section className="settings-section">
+          <section id="settings-sessions" data-settings-section="sessions" className="settings-section">
             <h3>会话与日志</h3>
 
             <label className="settings-row">
@@ -565,6 +678,8 @@ export default function SettingsDrawer({ open, onClose }: Props) {
             </Button>
           </div>
         </div>
-    </DrawerShell>
+        </div>
+      </div>
+    </section>
   );
 }

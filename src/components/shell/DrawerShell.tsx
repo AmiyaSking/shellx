@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import { Children, type ComponentProps, type ReactNode } from "react";
 import {
   Sheet,
   SheetContent,
@@ -18,21 +18,29 @@ interface Props {
   size?: DrawerSize;
   /** Pinned above the bottom edge, outside the scrollable body. */
   footer?: ReactNode;
+  contentClassName?: string;
   onEscapeKeyDown?: ComponentProps<typeof SheetContent>["onEscapeKeyDown"];
   onInteractOutside?: ComponentProps<typeof SheetContent>["onInteractOutside"];
   children: ReactNode;
 }
 
+/**
+ * One drawer anatomy for the whole app: a quiet fixed header, one scrolling
+ * region and an optional pinned footer. Radix owns open/close presence, so the
+ * exit animation is never truncated by an outer unmount timer.
+ */
 export default function DrawerShell({
   open,
   onClose,
   label,
   size = "sm",
   footer,
+  contentClassName,
   onEscapeKeyDown,
   onInteractOutside,
   children,
 }: Props) {
+  const [header, ...body] = Children.toArray(children);
   return (
     <Sheet
       open={open}
@@ -43,6 +51,13 @@ export default function DrawerShell({
       <SheetContent
         side="right"
         showCloseButton={false}
+        tabIndex={-1}
+        onOpenAutoFocus={(event) => {
+          // Focus the panel itself, not its first button. Pointer users should
+          // not land on a loud focus ring; Tab still walks every control.
+          event.preventDefault();
+          (event.currentTarget as HTMLDivElement | null)?.focus({ preventScroll: true });
+        }}
         onEscapeKeyDown={onEscapeKeyDown}
         onInteractOutside={onInteractOutside}
         style={{
@@ -53,8 +68,11 @@ export default function DrawerShell({
       >
         <SheetTitle className="sr-only">{label}</SheetTitle>
         <SheetDescription className="sr-only">{label}</SheetDescription>
-        <div className="drawer-content flex h-full min-h-0 flex-col gap-3 p-4">
-          {children}
+        <div className="drawer-content flex h-full min-h-0 flex-col">
+          {header}
+          <div className={`drawer-scroll rx-scroll min-h-0 flex-1 ${contentClassName ?? ""}`}>
+            {body}
+          </div>
           {footer ? <div className="drawer-foot">{footer}</div> : null}
         </div>
       </SheetContent>

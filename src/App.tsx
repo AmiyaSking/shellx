@@ -9,7 +9,7 @@ import {
 } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { Plus, SquareTerminal } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Plus, X } from "lucide-react";
 import { api, isTauri, type CloseAction } from "./lib/api";
 import { readClipboardText, writeClipboardText } from "./lib/clipboard";
 import { comboFromEvent, SHORTCUT_ACTIONS } from "./lib/hotkeys";
@@ -39,9 +39,6 @@ import CloseConfirmDialog from "./components/CloseConfirmDialog";
 import ConfirmDialog from "./components/ConfirmDialog";
 import ConnectionDrawer from "./components/ConnectionDrawer";
 import ForwardDrawer from "./components/ForwardDrawer";
-import McpClientConfigDrawer from "./components/McpClientConfigDrawer";
-import McpMonitor from "./components/McpMonitor";
-import McpPolicyDrawer from "./components/McpPolicyDrawer";
 import SettingsDrawer from "./components/SettingsDrawer";
 import SftpDrawer from "./components/SftpDrawer";
 import SshConfigImportDrawer from "./components/SshConfigImportDrawer";
@@ -53,8 +50,9 @@ import TerminalPane from "./components/TerminalPane";
 import AppRail from "./components/shell/AppRail";
 import CommandPalette from "./components/shell/CommandPalette";
 import ConnectionExplorer from "./components/shell/ConnectionExplorer";
-import KeepMounted from "./components/shell/KeepMounted";
 import StatusBar from "./components/shell/StatusBar";
+import McpWorkspace, { type McpView } from "./components/workspace/McpWorkspace";
+import { WORKSPACE_PAGE_META, type WorkspacePageId } from "./lib/workspacePages";
 import WindowResizeHandles from "./components/shell/WindowResizeHandles";
 import { Button } from "./components/ui/button";
 import { TooltipProvider } from "./components/ui/tooltip";
@@ -122,12 +120,13 @@ export default function App() {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [tabs, setTabs] = useState<TerminalTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
-  const [auditOpen, setAuditOpen] = useState(false);
+  /** Application-level destinations, opened as real workspace tabs. */
+  const [openPages, setOpenPages] = useState<WorkspacePageId[]>([]);
+  const [activePageId, setActivePageId] = useState<WorkspacePageId | null>(null);
+  const [mcpView, setMcpView] = useState<McpView>("monitor");
+  const [mcpVisitedViews, setMcpVisitedViews] = useState<McpView[]>(["monitor"]);
   const [auditFilter, setAuditFilter] = useState("");
-  const [mcpMonitorOpen, setMcpMonitorOpen] = useState(false);
-  const [mcpPolicyOpen, setMcpPolicyOpen] = useState(false);
-  const [mcpConfigOpen, setMcpConfigOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [auditVisit, setAuditVisit] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const [accessClientOpen, setAccessClientOpen] = useState(false);
   const [forwardOpen, setForwardOpen] = useState(false);
@@ -159,7 +158,6 @@ export default function App() {
   const [explorerOpen, setExplorerOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const workspaceRestoredRef = useRef(false);
-  const explorerBeforeWorkspace = useRef<boolean | null>(null);
   const tabsRef = useRef<TerminalTab[]>(tabs);
 
   useEffect(() => {
@@ -383,18 +381,31 @@ export default function App() {
     return () => window.removeEventListener(SETTINGS_EVENT, handler);
   }, []);
 
-  const closeWorkspace = useCallback(() => {
-    setAuditOpen(false);
-    setMcpMonitorOpen(false);
-    if (explorerBeforeWorkspace.current !== null) {
-      setExplorerOpen(explorerBeforeWorkspace.current);
-      explorerBeforeWorkspace.current = null;
+  const showTerminal = useCallback(() => {
+    setActivePageId(null);
+  }, []);
+
+  /** Open (or revisit) an application destination without unmounting terminals. */
+  const showPage = useCallback((page: WorkspacePageId, view?: McpView) => {
+    setOpenPages((current) => (current.includes(page) ? current : [...current, page]));
+    setActivePageId(page);
+    if (view) {
+      setMcpView(view);
+      setMcpVisitedViews((current) => (current.includes(view) ? current : [...current, view]));
     }
+    setAccessClientOpen(false);
+    setImportOpen(false);
+  }, []);
+
+  const closePage = useCallback((page: WorkspacePageId) => {
+    setOpenPages((current) => current.filter((item) => item !== page));
+    if (page === "mcp") setMcpVisitedViews([]);
+    setActivePageId((active) => (active === page ? null : active));
   }, []);
 
   const selectTab = useCallback(
     (tabId: string) => {
-      closeWorkspace();
+      showTerminal();
       setActiveTabId(tabId);
       setTabs((current) =>
         current.map((tab) =>
@@ -402,10 +413,11 @@ export default function App() {
         ),
       );
     },
-    [closeWorkspace],
+    [showTerminal],
   );
 
   const focusPane = useCallback((tabId: string, paneId: string) => {
+    setActivePageId(null);
     setActiveTabId(tabId);
     setTabs((current) =>
       current.map((tab) =>
@@ -418,7 +430,7 @@ export default function App() {
 
   const createTab = useCallback(
     (connectionId: string) => {
-      closeWorkspace();
+      showTerminal();
       const pane: TerminalPaneState = { id: newPaneId(), connectionId };
       const tab: TerminalTab = {
         id: newTabId(),
@@ -431,12 +443,12 @@ export default function App() {
       setActiveTabId(tab.id);
       return tab.id;
     },
-    [closeWorkspace],
+    [showTerminal],
   );
 
   const openConnection = useCallback(
     (connection: Connection) => {
-      closeWorkspace();
+      showTerminal();
       const existing = tabs.find((tab) =>
         tab.panes.some((pane) => pane.connectionId === connection.id),
       );
@@ -449,7 +461,7 @@ export default function App() {
       }
       createTab(connection.id);
     },
-    [closeWorkspace, createTab, focusPane, tabs],
+    [showTerminal, createTab, focusPane, tabs],
   );
 
   const closeTab = useCallback((tabId: string) => {
@@ -472,14 +484,14 @@ export default function App() {
 
   const markTabAttention = useCallback(
     (tabId: string) => {
-      if (tabId === activeTabId) return;
+      if (tabId === activeTabId && activePageId === null) return;
       setTabs((current) =>
         current.map((tab) =>
           tab.id === tabId ? { ...tab, attention: true } : tab,
         ),
       );
     },
-    [activeTabId],
+    [activePageId, activeTabId],
   );
 
   const renameTab = useCallback((tabId: string, title: string) => {
@@ -950,14 +962,14 @@ export default function App() {
         else disposers.push(dispose);
       });
     };
-    track(listen("app:open-settings", () => setSettingsOpen(true)));
+    track(listen("app:open-settings", () => showPage("settings")));
     track(listen("app:new-tab", () => duplicateActiveTabRef.current()));
     track(listen("app:close-tab", () => closeActivePaneRef.current()));
     return () => {
       disposed = true;
       for (const dispose of disposers) dispose();
     };
-  }, []);
+  }, [showPage]);
 
   const splitActivePane = useCallback(
     (direction: "row" | "column") => {
@@ -981,26 +993,22 @@ export default function App() {
     void api.confirmClose(action).catch(() => undefined);
   }, []);
 
-  const closeSidePanels = useCallback(() => {
-    closeWorkspace();
-    setSettingsOpen(false);
+  const closeTransientPanels = useCallback(() => {
     setAccessClientOpen(false);
-    setForwardOpen(false);
-    setSftpOpen(false);
-    setSftpAutoConnectRequest(0);
-    setMcpPolicyOpen(false);
-    setMcpConfigOpen(false);
-  }, [closeWorkspace]);
+    setImportOpen(false);
+  }, []);
 
   const openSftpFor = useCallback(
     (connectionId: string | null) => {
-      closeSidePanels();
+      closeTransientPanels();
+      showTerminal();
+      setForwardOpen(false);
       setRemovedSftpConnectionId(null);
       setSftpInitialConnectionId(connectionId);
       setSftpOpenRequest((current) => current + 1);
       setSftpOpen(true);
     },
-    [closeSidePanels],
+    [closeTransientPanels, showTerminal],
   );
 
   const openFiles = useCallback(
@@ -1009,9 +1017,9 @@ export default function App() {
   );
 
   const openAccessClientImport = useCallback(() => {
-    closeSidePanels();
+    closeTransientPanels();
     setAccessClientOpen(true);
-  }, [closeSidePanels]);
+  }, [closeTransientPanels]);
 
   const handleAccessClientImported = useCallback(
     async (result: AccessClientImport) => {
@@ -1020,7 +1028,9 @@ export default function App() {
       await refreshMcpInfo();
       setError(null);
       if (result.app === "sftp") {
-        closeSidePanels();
+        closeTransientPanels();
+        showTerminal();
+        setForwardOpen(false);
         setRemovedSftpConnectionId(null);
         setSftpInitialConnectionId(result.connection.id);
         setSftpAutoConnectRequest((current) => current + 1);
@@ -1037,10 +1047,11 @@ export default function App() {
       }
     },
     [
-      closeSidePanels,
+      closeTransientPanels,
       openConnection,
       refreshConnections,
       refreshMcpInfo,
+      showTerminal,
     ],
   );
 
@@ -1159,80 +1170,48 @@ export default function App() {
   }, [handleAccessClientRemoved]);
 
   const openForwards = useCallback(() => {
-    closeSidePanels();
+    closeTransientPanels();
+    showTerminal();
+    setSftpOpen(false);
+    setSftpAutoConnectRequest(0);
     setForwardOpen(true);
-  }, [closeSidePanels]);
+  }, [closeTransientPanels, showTerminal]);
 
   const openAudit = useCallback(
     (filter = "") => {
-      setSettingsOpen(false);
-      setAccessClientOpen(false);
-      setForwardOpen(false);
-      setSftpOpen(false);
-      setSftpAutoConnectRequest(0);
-      setMcpPolicyOpen(false);
-      setMcpConfigOpen(false);
-      if (!auditOpen && !mcpMonitorOpen) {
-        explorerBeforeWorkspace.current = explorerOpen;
-        setExplorerOpen(false);
-      }
-      setMcpMonitorOpen(false);
       setAuditFilter(filter);
-      setAuditOpen(true);
+      setAuditVisit((current) => current + 1);
+      showPage("audit");
     },
-    [auditOpen, explorerOpen, mcpMonitorOpen],
+    [showPage],
   );
 
-  const openMcpMonitor = useCallback(() => {
-    setSettingsOpen(false);
-    setAccessClientOpen(false);
-    setForwardOpen(false);
-    setSftpOpen(false);
-    setSftpAutoConnectRequest(0);
-    setMcpPolicyOpen(false);
-    setMcpConfigOpen(false);
-    if (!auditOpen && !mcpMonitorOpen) {
-      explorerBeforeWorkspace.current = explorerOpen;
-      setExplorerOpen(false);
+  const openMcpMonitor = useCallback(() => showPage("mcp", "monitor"), [showPage]);
+  const openMcpPolicy = useCallback((filter?: string) => {
+    if (typeof filter === "string" && filter) {
+      setAuditFilter(filter);
     }
-    setAuditOpen(false);
-    setMcpMonitorOpen(true);
-  }, [auditOpen, explorerOpen, mcpMonitorOpen]);
-
-  const openSettings = useCallback(() => {
-    closeSidePanels();
-    setSettingsOpen(true);
-  }, [closeSidePanels]);
-
-  const openMcpPolicy = useCallback(() => {
-    closeSidePanels();
-    setMcpPolicyOpen(true);
-  }, [closeSidePanels]);
-
-  const openMcpConfig = useCallback(() => {
-    closeSidePanels();
-    setMcpConfigOpen(true);
-  }, [closeSidePanels]);
+    showPage("mcp", "policy");
+  }, [showPage]);
+  const openMcpConfig = useCallback(() => showPage("mcp", "config"), [showPage]);
+  const openMcp = useCallback(() => showPage("mcp", mcpVisitedViews.includes(mcpView) ? mcpView : "monitor"), [mcpView, mcpVisitedViews, showPage]);
+  const openSettings = useCallback(() => showPage("settings"), [showPage]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Only blocking overlays pause global shortcuts. Pages and docks are
+      // ordinary parts of the workspace and keep hotkeys available.
       if (
         connectionEditor ||
         closePrompt !== null ||
         accessClientOpen ||
         pendingDelete !== null ||
-        auditOpen ||
-        mcpMonitorOpen ||
-        settingsOpen ||
-        forwardOpen ||
-        sftpOpen ||
-        mcpPolicyOpen ||
-        mcpConfigOpen ||
         importOpen ||
         paletteOpen
       ) {
         return;
       }
+      if (document.documentElement.dataset.shortcutRecording === "true") return;
       const target = event.target as HTMLElement | null;
       const typing =
         target !== null &&
@@ -1248,6 +1227,14 @@ export default function App() {
           (candidate) => settings.shortcuts[candidate] === combo,
         );
         if (action) {
+          // Terminal actions must never mutate a session hidden behind a page.
+          if (
+            activePageId !== null &&
+            action !== "palette" &&
+            action !== "toggleExplorer"
+          ) {
+            return;
+          }
           event.preventDefault();
           event.stopPropagation();
           switch (action) {
@@ -1276,22 +1263,34 @@ export default function App() {
 
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
-      if (mod && key === "tab" && tabs.length > 0) {
+      const pageCount = openPages.length;
+      const total = tabs.length + pageCount;
+      const navigate = (index: number) => {
+        const tab = tabs[index];
+        if (tab) {
+          selectTab(tab.id);
+          return;
+        }
+        const page = openPages[index - tabs.length];
+        if (page) showPage(page);
+      };
+      if (mod && key === "tab" && total > 0) {
         event.preventDefault();
         event.stopPropagation();
-        const index = tabs.findIndex((tab) => tab.id === activeTabId);
+        const current =
+          activePageId === null
+            ? tabs.findIndex((tab) => tab.id === activeTabId)
+            : tabs.length + openPages.indexOf(activePageId);
         const step = event.shiftKey ? -1 : 1;
-        const next = tabs[(index + step + tabs.length) % tabs.length] ?? tabs[0];
-        if (next) selectTab(next.id);
+        navigate((current + step + total) % total);
         return;
       }
       if (mod && !event.shiftKey && !event.altKey && /^[1-9]$/.test(key)) {
         const index = Number(key) - 1;
-        const tab = tabs[index];
-        if (tab) {
+        if (index < total) {
           event.preventDefault();
           event.stopPropagation();
-          selectTab(tab.id);
+          navigate(index);
         }
       }
     };
@@ -1299,51 +1298,40 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
     accessClientOpen,
+    activePageId,
     activeTabId,
-    auditOpen,
     closeActivePane,
     closePrompt,
     connectionEditor,
     duplicateActiveTab,
-    forwardOpen,
     importOpen,
-    mcpConfigOpen,
-    mcpMonitorOpen,
-    mcpPolicyOpen,
+    openPages,
     paletteOpen,
     pendingDelete,
     selectTab,
     settings.shortcuts,
-    settingsOpen,
-    sftpOpen,
+    showPage,
     splitActivePane,
     tabs,
     toggleExplorer,
   ]);
 
   return (
-    <TooltipProvider delayDuration={250}>
+    <TooltipProvider delayDuration={180}>
       <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
         <AppRail
           explorerOpen={explorerOpen}
           sftpOpen={sftpOpen}
           forwardOpen={forwardOpen}
-          auditOpen={auditOpen}
-          settingsOpen={settingsOpen}
-          mcpPolicyOpen={mcpPolicyOpen}
-          mcpConfigOpen={mcpConfigOpen}
-          mcpMonitorOpen={mcpMonitorOpen}
+          activePageId={activePageId}
           mcpInfo={mcpInfo}
           onToggleExplorer={toggleExplorer}
           onOpenFiles={openFiles}
           onOpenForwards={openForwards}
-          onOpenAudit={openAudit}
+          onOpenAudit={() => openAudit()}
           onOpenSettings={openSettings}
-          onOpenMcpPolicy={openMcpPolicy}
-          onOpenMcpConfig={openMcpConfig}
-          onOpenMcpMonitor={openMcpMonitor}
+          onOpenMcp={openMcp}
         />
-
         <ConnectionExplorer
           open={explorerOpen}
           connections={connections}
@@ -1366,26 +1354,32 @@ export default function App() {
 
         <main className="flex min-w-0 flex-1 flex-col bg-background">
           {error && (
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-destructive/25 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
-              <span className="truncate">{error}</span>
+            <div role="alert" className="rx-banner rx-reveal flex shrink-0 items-center gap-2.5 border-b border-destructive/25 bg-destructive/[0.08] px-3 py-2 text-[12.5px] text-destructive">
+              <AlertTriangle className="size-4 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate" title={error}>{error}</span>
               <button
                 type="button"
                 onClick={() => setError(null)}
-                className="shrink-0 rounded px-2 py-0.5 text-[10.5px] text-destructive/80 transition-colors hover:bg-accent"
+                aria-label="关闭错误提示"
+                className="flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[12px] outline-none transition-colors duration-130 hover:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-destructive/40"
               >
+                <X className="size-3.5" />
                 关闭
               </button>
             </div>
           )}
 
           {notice && (
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-success/25 bg-success/10 px-3 py-1.5 text-xs text-success">
-              <span className="truncate">{notice}</span>
+            <div role="status" className="rx-banner rx-reveal flex shrink-0 items-center gap-2.5 border-b border-success/25 bg-success/[0.07] px-3 py-2 text-[12.5px] text-success">
+              <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate" title={notice}>{notice}</span>
               <button
                 type="button"
                 onClick={() => setNotice(null)}
-                className="shrink-0 rounded px-2 py-0.5 text-[10.5px] text-success/80 transition-colors hover:bg-accent"
+                aria-label="关闭提示"
+                className="flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[12px] outline-none transition-colors duration-130 hover:bg-success/10 focus-visible:ring-2 focus-visible:ring-success/40"
               >
+                <X className="size-3.5" />
                 关闭
               </button>
             </div>
@@ -1395,65 +1389,96 @@ export default function App() {
             tabs={tabs}
             connections={connectionById}
             activeTabId={activeTabId}
+            pages={openPages.map((id) => WORKSPACE_PAGE_META[id])}
+            activePageId={activePageId}
             onSelect={selectTab}
             onClose={closeTab}
+            onSelectPage={showPage}
+            onClosePage={closePage}
             onNew={duplicateActiveTab}
             onRename={renameTab}
             onMove={moveTab}
             onOpenPalette={() => setPaletteOpen(true)}
           />
 
-          {auditOpen ? (
-            <AuditWorkspace
-              initialFilter={auditFilter}
-              connections={connections}
-              onClose={closeWorkspace}
+          <div className="workspace-stage">
+            <div className="workspace-main">
+              {openPages.includes("audit") && (
+                <AuditWorkspace
+                  key={"audit-" + auditVisit}
+                  active={activePageId === "audit"}
+                  initialFilter={auditFilter}
+                  connections={connections}
+                />
+              )}
+              {openPages.includes("mcp") && (
+                <McpWorkspace
+                  active={activePageId === "mcp"}
+                  view={mcpView}
+                  visitedViews={mcpVisitedViews}
+                  onViewChange={(view) => {
+                    setMcpView(view);
+                    setMcpVisitedViews((current) =>
+                      current.includes(view) ? current : [...current, view],
+                    );
+                  }}
+                  onOpenTerminal={(connectionId) => {
+                    const connection = connectionById.get(connectionId);
+                    if (connection) openConnection(connection);
+                  }}
+                  onPolicySaved={() => void refreshMcpInfo()}
+                  onOpenAudit={(filter) => openAudit(filter)}
+                />
+              )}
+              {openPages.includes("settings") && (
+                <SettingsDrawer active={activePageId === "settings"} />
+              )}
+          <div className="workspace-terminal flex min-h-0 flex-1 flex-col" hidden={activePageId !== null}>
+            {/* 单窗格的操作由终端通过 portal 注入这里；无内容时 :empty 会使整行隐藏。 */}
+            <div
+              id="terminal-context-toolbar"
+              className="terminal-context-toolbar"
+              role="toolbar"
+              aria-label="终端操作"
             />
-          ) : mcpMonitorOpen ? (
-            <McpMonitor
-              onClose={closeWorkspace}
-              onOpenTerminal={(connectionId) => {
-                const connection = connectionById.get(connectionId);
-                if (connection) openConnection(connection);
-              }}
-            />
-          ) : (
-          <div className="flex min-h-0 flex-1 flex-col">
             {tabs.length === 0 && (
-              <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-                <div className="grid size-12 place-items-center rounded-xl border border-border bg-card text-primary">
-                  <SquareTerminal className="size-6" />
-                </div>
-                <div>
-                  <h2 className="m-0 text-[15px] font-semibold text-foreground">
+              <div className="terminal-blank flex flex-1 flex-col overflow-auto px-8 pb-10 pt-12 sm:px-12 sm:pt-14">
+                <div className="terminal-blank-inner w-full max-w-[540px]">
+                  <div className="flex items-center gap-2 font-mono text-[12px] leading-none text-muted-foreground">
+                    <span className="text-foreground">ShellX</span>
+                    <span aria-hidden>/</span>
+                    <span>新会话</span>
+                  </div>
+                  <h2 className="m-0 mt-7 text-[20px] font-semibold leading-tight tracking-[-0.02em] text-foreground">
                     没有打开的终端
                   </h2>
-                  <p className="m-0 mt-1.5 max-w-sm text-xs leading-relaxed text-muted-foreground">
-                    从左侧选择一个服务器开始，或先创建一条连接。新建连接默认
-                    <strong className="font-medium text-foreground">
-                      {" "}
-                      不对 MCP 开放
-                    </strong>
-                    。
+                  <p className="m-0 mt-2.5 max-w-[460px] text-[13px] leading-relaxed text-muted-foreground">
+                    从左侧选择一台服务器，或先创建一条连接。新建连接默认
+                    <strong className="font-medium text-foreground">不对 MCP 开放</strong>。
                   </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    onClick={() => setConnectionEditor({ mode: "create" })}
-                    className="gap-1.5"
-                  >
-                    <Plus className="size-3.5" />
-                    新建连接
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => setImportOpen(true)}
-                    className="text-xs font-normal text-muted-foreground hover:text-foreground"
-                  >
-                    从 SSH config 导入
-                  </Button>
+                  <div className="mt-7 flex flex-wrap items-center gap-2.5">
+                    <Button
+                      type="button"
+                      onClick={() => setConnectionEditor({ mode: "create" })}
+                      className="gap-1.5"
+                    >
+                      <Plus className="size-3.5" />
+                      新建连接
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setImportOpen(true)}
+                      className="font-normal text-muted-foreground hover:text-foreground"
+                    >
+                      从 SSH config 导入
+                    </Button>
+                  </div>
+                  <div className="mt-12 flex items-center gap-2.5 border-t border-border pt-5 font-mono text-[12px] leading-none text-muted-foreground">
+                    <span className="text-primary" aria-hidden>›</span>
+                    <span>选择连接，开始会话</span>
+                    <span aria-hidden className="terminal-blank-caret inline-block h-[15px] w-[7px] rounded-[1px] bg-primary" />
+                  </div>
                 </div>
               </div>
             )}
@@ -1462,7 +1487,7 @@ export default function App() {
               <div
                 key={tab.id}
                 className={`tab-panes tab-panes-${tab.layout} ${
-                  tab.id === activeTabId ? "is-active" : ""
+                  activePageId === null && tab.id === activeTabId ? "is-active" : ""
                 }`}
               >
                 {tab.panes.map((pane, paneIndex) => {
@@ -1482,7 +1507,7 @@ export default function App() {
                       )}
                       <TerminalPane
                         connection={connection}
-                        visible={tab.id === activeTabId}
+                        visible={activePageId === null && tab.id === activeTabId}
                         focused={
                           tab.id === activeTabId &&
                           pane.id === tab.activePaneId
@@ -1506,6 +1531,7 @@ export default function App() {
                         }
                         onClosePane={() => closePane(tab.id, pane.id)}
                         onOpenSftp={openSftpFor}
+                        singlePane={tab.panes.length === 1}
                       />
                     </Fragment>
                   );
@@ -1513,7 +1539,36 @@ export default function App() {
               </div>
             ))}
           </div>
-          )}
+
+            </div>
+
+            {/* Terminal-scoped docks suspend on full workspace pages so forms keep
+                the stage width. Their open intent and live sessions are kept. */}
+            <ForwardDrawer
+              connections={connections}
+              open={forwardOpen && activePageId === null}
+              onClose={() => setForwardOpen(false)}
+            />
+            <SftpDrawer
+              connections={connections}
+              initialConnectionId={
+                sftpInitialConnectionId ?? activeConnection?.id ?? null
+              }
+              autoConnectRequest={sftpAutoConnectRequest}
+              openRequest={sftpOpenRequest}
+              removedConnectionId={removedSftpConnectionId}
+              onRemovedHandled={() => setRemovedSftpConnectionId(null)}
+              open={sftpOpen && activePageId === null}
+              onClose={() => setSftpOpen(false)}
+              onOpenTerminal={(connectionId) => {
+                const connection = connectionById.get(connectionId);
+                if (connection) {
+                  setSftpOpen(false);
+                  openConnection(connection);
+                }
+              }}
+            />
+          </div>
 
           <StatusBar
             activeConnection={activeConnection}
@@ -1527,62 +1582,12 @@ export default function App() {
 
         <WindowResizeHandles />
 
-        <KeepMounted open={mcpPolicyOpen}>
-          <McpPolicyDrawer
-            open={mcpPolicyOpen}
-            onClose={() => setMcpPolicyOpen(false)}
-            onSaved={() => void refreshMcpInfo()}
-            onOpenAudit={(filter) => {
-              setMcpPolicyOpen(false);
-              openAudit(filter);
-            }}
-          />
-        </KeepMounted>
-        <KeepMounted open={mcpConfigOpen}>
-          <McpClientConfigDrawer
-            open={mcpConfigOpen}
-            onClose={() => setMcpConfigOpen(false)}
-          />
-        </KeepMounted>
-        <KeepMounted open={settingsOpen}>
-          <SettingsDrawer
-            open={settingsOpen}
-            onClose={() => setSettingsOpen(false)}
-          />
-        </KeepMounted>
-        <KeepMounted open={forwardOpen}>
-          <ForwardDrawer
-            connections={connections}
-            open={forwardOpen}
-            onClose={() => setForwardOpen(false)}
-          />
-        </KeepMounted>
-        <SftpDrawer
-          connections={connections}
-          initialConnectionId={
-            sftpInitialConnectionId ?? activeConnection?.id ?? null
-          }
-          autoConnectRequest={sftpAutoConnectRequest}
-          openRequest={sftpOpenRequest}
-          removedConnectionId={removedSftpConnectionId}
-          onRemovedHandled={() => setRemovedSftpConnectionId(null)}
-          open={sftpOpen}
-          onClose={() => setSftpOpen(false)}
-          onOpenTerminal={(connectionId) => {
-            const connection = connectionById.get(connectionId);
-            if (connection) {
-              setSftpOpen(false);
-              openConnection(connection);
-            }
-          }}
-        />
-        <KeepMounted open={accessClientOpen}>
+
           <AccessClientImportDrawer
             open={accessClientOpen}
             onClose={() => setAccessClientOpen(false)}
             onImported={handleAccessClientImported}
           />
-        </KeepMounted>
 
         {importOpen && (
           <SshConfigImportDrawer

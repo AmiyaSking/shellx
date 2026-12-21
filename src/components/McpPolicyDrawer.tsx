@@ -16,11 +16,8 @@ import {
 import { Button } from "./ui/button";
 import { PillGroup } from "./ui/pill-group";
 import { Switch } from "./ui/switch";
-import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
-  open: boolean;
-  onClose: () => void;
   onSaved?: () => void;
   onOpenAudit?: (filter: string) => void;
 }
@@ -202,8 +199,6 @@ const TOOL_GROUPS: Array<{ title: string; match: (name: string) => boolean }> = 
 ];
 
 export default function McpPolicyDrawer({
-  open,
-  onClose,
   onSaved,
   onOpenAudit,
 }: Props) {
@@ -285,20 +280,16 @@ export default function McpPolicyDrawer({
 
   if (loading || !snapshot || !draft) {
     return (
-      <DrawerShell
-        open={open}
-        onClose={onClose}
-        label="MCP 权限"
-        size="xl"
-      >
-        <div className="drawer-head">
-          <h2>MCP 权限</h2>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
-            ×
+      <div className="mcp-policy-panel is-loading" role="status">
+        <p className={error ? "error-text" : "muted"}>
+          {error ?? "读取权限策略中…"}
+        </p>
+        {error && (
+          <Button variant="outline" size="sm" onClick={() => void load()}>
+            重试
           </Button>
-        </div>
-        <p className="muted">{error ?? "读取权限策略中…"}</p>
-      </DrawerShell>
+        )}
+      </div>
     );
   }
 
@@ -384,22 +375,14 @@ export default function McpPolicyDrawer({
   );
 
   return (
-    <DrawerShell
-      open={open}
-      onClose={onClose}
-      label="MCP 权限"
-      size="xl"
-    >
-        <div className="drawer-head">
+    <div className="mcp-policy-panel">
+        <div className="mcp-subhead">
           <div>
-            <h2>MCP 权限</h2>
-            <p className="muted">
+            <h3>访问与确认规则</h3>
+            <p>
               配置可见连接、访问级别、确认阈值与工具开关。命令级策略、SFTP、端口转发和交互终端共用这份策略。
             </p>
           </div>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
-            ×
-          </Button>
         </div>
 
         <div className="mcp-policy-summary">
@@ -835,6 +818,6 @@ export default function McpPolicyDrawer({
             </Button>
           </div>
         </div>
-    </DrawerShell>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Copy,
   Download,
@@ -35,7 +35,7 @@ import {
 import { formatCombo } from "@/lib/hotkeys";
 import { useSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
-import { ENV_BADGE, ENV_DOT } from "./env";
+import { ENV_TEXT } from "./env";
 
 interface Props {
   open: boolean;
@@ -128,22 +128,28 @@ export default function ConnectionExplorer({
     );
   }, [connections, query]);
 
+  // 首次进入时列表轻微错峰浮现（最多 6 项，每项间隔 30ms）；之后选择/筛选不再重播。
+  let rowIndex = 0;
+
   return (
     <aside
       aria-hidden={!open}
       className={cn(
-        "h-full shrink-0 overflow-hidden border-r border-border bg-sidebar transition-[width,border-color] duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] will-change-[width]",
-        open ? "w-[264px]" : "pointer-events-none w-0 border-r-transparent",
+        "explorer h-full shrink-0 overflow-hidden border-r bg-sidebar",
+        open ? "explorer-open border-border" : "explorer-closed border-transparent",
       )}
     >
-      <div className="flex h-full w-[264px] flex-col" inert={!open}>
+      <div
+        className="explorer-inner flex h-full w-[264px] flex-col"
+        inert={!open}
+      >
         <div
-          className="flex h-12 shrink-0 select-none items-center justify-between px-3"
+          className="flex h-12 shrink-0 select-none items-center justify-between pl-4 pr-2"
           data-tauri-drag-region="deep"
         >
-          <div className="text-xs font-semibold tracking-wide text-foreground">
-            连接
-            <span className="ml-1.5 font-mono text-[10px] font-normal text-muted-foreground">
+          <div className="explorer-heading flex items-baseline gap-2 text-foreground">
+            <span className="text-[13px] font-semibold tracking-[0.01em]">连接</span>
+            <span className="font-mono text-[12px] text-muted-foreground">
               {connections.length}
             </span>
           </div>
@@ -185,99 +191,113 @@ export default function ConnectionExplorer({
         </div>
 
         <div className="relative shrink-0 px-3 pb-2">
-          <Search className="pointer-events-none absolute left-5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-5.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="搜索别名 / 主机 / 标签"
             spellCheck={false}
-            className="h-8 border-border/70 bg-card pl-7 text-[11.5px] placeholder:text-muted-foreground/70 focus-visible:ring-1"
+            aria-label="搜索连接"
+            className="explorer-search h-8 pl-8 pr-2.5 text-[12.5px]"
           />
         </div>
 
         <ScrollArea className="min-h-0 flex-1">
           <div className="px-2 pb-3">
             {loading && (
-              <div className="px-2 py-4 text-[11px] text-muted-foreground">
+              <div className="px-2.5 py-4 text-[12px] text-muted-foreground">
                 加载中…
               </div>
             )}
 
             {!loading && connections.length === 0 && (
-              <div className="px-2 py-6 text-[11px] leading-relaxed text-muted-foreground">
-                <p className="m-0 text-foreground">还没有服务器连接</p>
-                <p className="mb-0 mt-1">
+              <div className="mx-1 my-3 rounded-lg border border-dashed border-border px-3 py-4 text-[12px] leading-relaxed text-muted-foreground">
+                <p className="m-0 text-[13px] font-medium text-foreground">还没有服务器连接</p>
+                <p className="mb-0 mt-1.5">
                   新建连接后即可在此打开终端；对 MCP 的授权默认关闭。
                 </p>
               </div>
             )}
 
             {!loading && connections.length > 0 && groups.length === 0 && (
-              <div className="px-2 py-4 text-[11px] text-muted-foreground">
-                没有匹配的连接
+              <div className="px-2.5 py-4 text-[12px] text-muted-foreground">
+                没有匹配「{query.trim()}」的连接
               </div>
             )}
 
             {groups.map(([group, items]) => (
-              <div key={group}>
-                <div className="flex items-center justify-between px-2 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground/80">
+              <div key={group} className="conn-group">
+                <div className="flex items-center justify-between px-2.5 pb-1 pt-3.5 text-[12px] font-medium text-muted-foreground">
                   <span>{group}</span>
-                  <span className="font-mono font-normal tracking-normal">
+                  <span className="font-mono text-[12px] tabular-nums">
                     {items.length}
                   </span>
                 </div>
                 {items.map((connection) => {
                   const active = connection.id === activeConnectionId;
+                  const index = rowIndex++;
+                  const stagger = {
+                    "--rx-stagger": Math.min(index, 5),
+                  } as CSSProperties;
+                  const meta = [
+                    connection.mcpAccess === "disabled"
+                      ? null
+                      : `MCP ${MCP_ACCESS_LABELS[connection.mcpAccess]}`,
+                    ...connection.tags.slice(0, 2),
+                  ].filter(Boolean);
                   return (
                     <div
                       key={connection.id}
                       role="button"
                       tabIndex={0}
+                      aria-current={active ? "true" : undefined}
                       data-connection-id={connection.id}
+                      data-active={active || undefined}
+                      style={stagger}
                       onClick={() => onOpen(connection)}
                       onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget) return;
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
                           onOpen(connection);
                         }
                       }}
                       className={cn(
-                        "group relative flex w-full cursor-pointer items-start gap-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                        active &&
-                          "bg-sidebar-accent shadow-[inset_2px_0_0_var(--primary)] hover:bg-sidebar-accent",
+                        "conn-item group relative flex w-full cursor-pointer items-start gap-2 rounded-[14px] py-2 pl-3.5 pr-1.5 text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                        active && "bg-sidebar-accent",
                       )}
                     >
-                      <span
-                        className={cn(
-                          "mt-[7px] size-1.5 shrink-0 rounded-full",
-                          ENV_DOT[connection.environment],
-                        )}
-                      />
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5">
-                          <span className="truncate text-[12.5px] font-medium text-foreground">
+                        <span className="flex items-baseline gap-2">
+                          <span className="truncate text-[13px] font-medium leading-5">
                             {connection.alias}
                           </span>
                           <span
                             className={cn(
-                              "shrink-0 rounded px-1 py-px text-[9px] font-semibold",
-                              ENV_BADGE[connection.environment],
+                              "shrink-0 text-[12px] leading-5",
+                              ENV_TEXT[connection.environment],
                             )}
                           >
                             {ENV_LABELS[connection.environment]}
                           </span>
-                          <span className="ml-auto flex shrink-0 items-center gap-0.5 text-[9px] text-muted-foreground">
-                            <ShieldCheck className="size-2.5" />
-                            {MCP_ACCESS_LABELS[connection.mcpAccess]}
-                          </span>
                         </span>
-                        <span className="mt-0.5 block truncate font-mono text-[10px] text-muted-foreground">
-                          {connection.username}@{connection.host}:
-                          {connection.port}
+                        <span className="mt-0.5 block truncate font-mono text-[12px] leading-4 text-muted-foreground">
+                          {connection.username}@{connection.host}:{connection.port}
                         </span>
-                        {connection.tags.length > 0 && (
-                          <span className="mt-1 block truncate text-[9.5px] text-muted-foreground/70">
-                            {connection.tags.slice(0, 3).join(" · ")}
+                        {meta.length > 0 && (
+                          <span className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-muted-foreground">
+                            {connection.mcpAccess !== "disabled" && (
+                              <span className="flex shrink-0 items-center gap-1">
+                                <ShieldCheck className="size-3" aria-hidden />
+                                {MCP_ACCESS_LABELS[connection.mcpAccess]}
+                              </span>
+                            )}
+                            {connection.mcpAccess !== "disabled" && connection.tags.length > 0 && (
+                              <span aria-hidden className="text-muted-foreground/60">·</span>
+                            )}
+                            {connection.tags.length > 0 && (
+                              <span className="truncate">{connection.tags.slice(0, 2).join(" · ")}</span>
+                            )}
                           </span>
                         )}
                       </span>
@@ -290,16 +310,14 @@ export default function ConnectionExplorer({
                             onClick={(event) => event.stopPropagation()}
                             onKeyDown={(event) => event.stopPropagation()}
                             className={cn(
-                              "mt-0.5 grid size-6 shrink-0 place-items-center rounded text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground",
-                              active
-                                ? "opacity-70"
-                                : "opacity-0 group-hover:opacity-60",
+                              "conn-more mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground focus-visible:opacity-100",
+                              active && "is-visible",
                             )}
                           >
                             <MoreHorizontal className="size-3.5" />
                           </button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-40">
+                        <DropdownMenuContent align="end" className="w-44">
                           <DropdownMenuItem onSelect={() => onEdit(connection)}>
                             <Pencil />
                             编辑连接
@@ -335,11 +353,11 @@ export default function ConnectionExplorer({
             variant="ghost"
             size="sm"
             onClick={onCollapse}
-            className="w-full justify-start gap-2 px-2 text-[10.5px] font-normal text-muted-foreground hover:text-foreground"
+            className="w-full justify-start gap-2 px-2 text-[12px] font-normal text-muted-foreground hover:text-foreground"
           >
             <PanelLeftClose className="size-3.5" />
             收起连接面板
-            <kbd className="ml-auto rounded border border-border bg-accent px-1 py-px font-mono text-[9px] text-muted-foreground/80">
+            <kbd className="rx-kbd ml-auto">
               {formatCombo(shortcut("toggleExplorer"))}
             </kbd>
           </Button>

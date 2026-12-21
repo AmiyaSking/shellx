@@ -28,11 +28,14 @@ export default function ConfirmDialog({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // Own Escape in the capture phase: a confirmation layered over a Radix
+      // drawer must dismiss only itself, never the form underneath.
       event.preventDefault();
+      event.stopPropagation();
       onCancel();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [onCancel]);
 
   return (

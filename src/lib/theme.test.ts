@@ -42,8 +42,9 @@ describe("theme", () => {
   });
 
   it("returns a terminal palette per theme", () => {
-    expect(terminalTheme("daylight").background).toBe("#ffffff");
-    expect(terminalTheme("nord").cursor).toBe("#88c0d0");
-    expect(terminalTheme("graphite").cursorAccent).toBe("#0c0c0e");
+    expect(terminalTheme("daylight").background).toBe("#fffdf9");
+    expect(terminalTheme("nord").cursor).toBe("#92cbd9");
+    expect(terminalTheme("graphite").cursorAccent).toBe("#141413");
+    expect(terminalTheme("midnight").selectionForeground).toBe("#ffffff");
   });
 });

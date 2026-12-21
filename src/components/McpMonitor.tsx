@@ -7,11 +7,12 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Terminal } from "@xterm/xterm";
 import {
-  ArrowLeft,
   Bot,
+  CircleAlert,
+  Lock,
   RefreshCw,
   TerminalSquare,
-  X,
+  TriangleAlert,
 } from "lucide-react";
 import { cn } from "cn";
 import { api, isTauri } from "../lib/api";
@@ -22,10 +23,8 @@ import {
   type McpBridgeSessionInfo,
 } from "../lib/types";
 import { Button } from "./ui/button";
-import { ENV_DOT } from "./shell/env";
 
 interface Props {
-  onClose: () => void;
   onOpenTerminal: (connectionId: string) => void;
 }
 
@@ -60,13 +59,14 @@ function formatTime(value: string): string {
 function StatusDot({ status }: { status: McpBridgeSessionInfo["status"] }) {
   return (
     <span
+      aria-hidden="true"
       className={cn(
-        "size-1.5 shrink-0 rounded-full",
+        "mcp-status-dot",
         status === "running"
-          ? "bg-success"
+          ? "is-running"
           : status === "blocked" || status === "failed"
-            ? "bg-destructive"
-            : "bg-muted-foreground/40",
+            ? "is-problem"
+            : "is-idle",
       )}
     />
   );
@@ -151,16 +151,21 @@ function McpTerminalView({ session }: { session: McpBridgeSessionInfo }) {
         .catch(() => undefined);
     }
 
+    // Coalesce observer bursts into one fit per frame.
+    let resizeFrame = 0;
     const resize = () => {
-      try {
-        fit.fit();
-      } catch {
-        // The panel is hidden or mid-transition.
-      }
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(() => {
+        try {
+          fit.fit();
+        } catch {
+          // The panel is hidden or mid-transition.
+        }
+      });
     };
     const observer = new ResizeObserver(resize);
     observer.observe(container);
-    requestAnimationFrame(resize);
+    resize();
 
     const onSettings = () => {
       const next = loadSettings();
@@ -168,7 +173,13 @@ function McpTerminalView({ session }: { session: McpBridgeSessionInfo }) {
       term.options.scrollback = next.scrollback;
       term.options.cursorBlink = isTerminal && next.cursorBlink;
       term.options.theme = terminalTheme(next.theme);
-      resize();
+      resizeFrame = requestAnimationFrame(() => {
+        try {
+          fit.fit();
+        } catch {
+          // ignore while hidden
+        }
+      });
     };
     window.addEventListener(SETTINGS_EVENT, onSettings);
 
@@ -193,6 +204,7 @@ function McpTerminalView({ session }: { session: McpBridgeSessionInfo }) {
       input?.dispose();
       resized?.dispose();
       observer.disconnect();
+      cancelAnimationFrame(resizeFrame);
       window.removeEventListener(SETTINGS_EVENT, onSettings);
       unlisten?.();
       term.dispose();
@@ -207,7 +219,7 @@ function McpTerminalView({ session }: { session: McpBridgeSessionInfo }) {
   );
 }
 
-export default function McpMonitor({ onClose, onOpenTerminal }: Props) {
+export default function McpMonitor({ onOpenTerminal }: Props) {
   const [sessions, setSessions] = useState<McpBridgeSessionInfo[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -227,17 +239,6 @@ export default function McpMonitor({ onClose, onOpenTerminal }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -287,145 +288,148 @@ export default function McpMonitor({ onClose, onOpenTerminal }: Props) {
   const runningCount = sessions.filter((session) => session.status === "running").length;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-background">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2.5">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={onClose}
-          aria-label="返回终端"
-        >
-          <ArrowLeft className="size-4" />
-        </Button>
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-foreground">MCP 实时协作</h2>
-          <p className="truncate text-[10.5px] text-muted-foreground">
-            查看 AI 的 MCP 会话；交互终端里你的输入也会进入同一个 shell
-          </p>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <span className="rounded-full border border-border bg-secondary/40 px-2 py-0.5 text-[10px] text-muted-foreground">
-            运行中 {runningCount} · 共 {sessions.length}
+    <div className="mcp-monitor">
+      <div className="mcp-monitor-bar">
+        <div className="mcp-monitor-state">
+          <span className="mcp-monitor-label">实时会话</span>
+          <span className="mcp-running-summary">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "mcp-summary-dot",
+                runningCount > 0 ? "is-live" : "is-idle",
+              )}
+            />
+            运行中 <strong>{runningCount}</strong>
+            <span className="mcp-summary-sep">/</span>共 {sessions.length}
           </span>
-          <Button variant="ghost" size="sm" onClick={() => void load()}>
-            <RefreshCw className="size-3.5" />
-            刷新
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onClose}
-            aria-label="关闭协作视图"
-          >
-            <X className="size-4" />
-          </Button>
         </div>
+        <Button variant="ghost" size="sm" onClick={() => void load()}>
+          <RefreshCw className="size-3.5" />
+          刷新
+        </Button>
       </div>
 
       {!isTauri() && (
-        <div className="border-b border-warning/20 bg-warning/10 px-4 py-1.5 text-[10.5px] text-warning">
-          当前是浏览器 Mock 模式，MCP 实时协作只在桌面端可用。
+        <div className="mcp-banner is-note">
+          <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>当前是浏览器 Mock 模式，MCP 实时协作只在桌面端可用。</span>
         </div>
       )}
       {error && (
-        <div className="border-b border-destructive/25 bg-destructive/10 px-4 py-1.5 text-[10.5px] text-destructive">
-          {error}
+        <div className="mcp-banner is-error" role="alert">
+          <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1">
-        <aside className="w-[260px] shrink-0 overflow-y-auto border-r border-border bg-card/30 p-2">
-          {loading && (
-            <p className="px-2 py-3 text-[10.5px] text-muted-foreground">
-              读取 MCP 会话…
-            </p>
-          )}
+      <div className="mcp-body">
+        <aside className="mcp-sessions rx-scroll" aria-label="MCP 会话">
+          <div className="mcp-sessions-head">
+            <span>会话</span>
+            <span className="mcp-sessions-count">{sessions.length}</span>
+          </div>
+          {loading && <p className="mcp-empty-note">读取 MCP 会话…</p>}
           {!loading && ordered.length === 0 && (
-            <div className="px-2 py-4 text-[10.5px] leading-relaxed text-muted-foreground">
-              <p className="m-0 font-medium text-foreground">还没有 MCP 会话</p>
-              <p className="m-0 mt-1.5">
+            <div className="mcp-empty-sessions">
+              <p className="mcp-empty-title">还没有 MCP 会话</p>
+              <p>
                 先启动桌面端，再让 MCP 客户端通过
-                <code className="mx-1 rounded bg-secondary px-1 py-0.5 text-[9.5px]">
-                  shellx --mcp-stdio
-                </code>
+                <code>shellx --mcp-stdio</code>
                 启动。AI 执行命令或打开交互终端后会自动出现在这里。
               </p>
             </div>
           )}
-          {ordered.map((session) => (
-            <button
-              key={session.id}
-              type="button"
-              onClick={() => setSelectedId(session.id)}
-              className={cn(
-                "mb-1 flex w-full flex-col gap-1 rounded-lg border px-2.5 py-2 text-left transition-colors",
-                selectedId === session.id
-                  ? "border-primary/40 bg-primary/10"
-                  : "border-transparent hover:border-border hover:bg-accent/50",
-              )}
-            >
-              <span className="flex min-w-0 items-center gap-1.5">
-                {session.kind === "terminal" ? (
-                  <TerminalSquare className="size-3.5 shrink-0 text-primary" />
-                ) : (
-                  <Bot className="size-3.5 shrink-0 text-muted-foreground" />
-                )}
-                <span className="truncate text-[11px] font-medium text-foreground">
-                  {session.connectionAlias ?? "未知连接"}
+          {ordered.map((session) => {
+            const isTerminal = session.kind === "terminal";
+            const selectedRow = selectedId === session.id;
+            return (
+              <button
+                key={session.id}
+                type="button"
+                onClick={() => setSelectedId(session.id)}
+                aria-current={selectedRow ? "true" : undefined}
+                className={cn("mcp-session", selectedRow && "is-selected")}
+              >
+                <span className="mcp-session-top">
+                  {isTerminal ? (
+                    <TerminalSquare
+                      className="mcp-session-icon is-terminal"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Bot
+                      className="mcp-session-icon"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="mcp-session-alias">
+                    {session.connectionAlias ?? "未知连接"}
+                  </span>
+                  {session.environment && (
+                    <span className="mcp-env">
+                      {ENV_LABELS[session.environment]}
+                    </span>
+                  )}
+                  <span className="mcp-session-status">
+                    <StatusDot status={session.status} />
+                    {session.status === "running"
+                      ? "运行中"
+                      : session.status === "blocked"
+                        ? "拦截"
+                        : session.status === "failed"
+                          ? "失败"
+                          : "已结束"}
+                  </span>
                 </span>
-                {session.environment && (
-                  <span
-                    className={cn(
-                      "size-1.5 shrink-0 rounded-full",
-                      ENV_DOT[session.environment],
-                    )}
-                    title={ENV_LABELS[session.environment]}
-                  />
-                )}
-                <span className="ml-auto flex items-center gap-1 text-[9px] text-muted-foreground">
-                  <StatusDot status={session.status} />
-                  {session.status === "running"
-                    ? "运行中"
-                    : session.status === "blocked"
-                      ? "拦截"
-                      : session.status === "failed"
-                        ? "失败"
-                        : "已结束"}
+                <span
+                  className={cn(
+                    "mcp-session-detail",
+                    !isTerminal && "is-command",
+                  )}
+                >
+                  {isTerminal
+                    ? `交互终端 · ${session.cols ?? 80}×${session.rows ?? 24}`
+                    : (session.command ?? "命令")}
                 </span>
-              </span>
-              <span className="truncate text-[10px] text-muted-foreground">
-                {session.kind === "terminal"
-                  ? `交互终端 · ${session.cols ?? 80}×${session.rows ?? 24}`
-                  : (session.command ?? "命令")}
-              </span>
-              <span className="flex items-center justify-between text-[9px] text-muted-foreground/80">
-                <span>{session.clientName ?? "MCP"}</span>
-                <span>{formatTime(session.startedAt)}</span>
-              </span>
-            </button>
-          ))}
+                <span className="mcp-session-foot">
+                  <span>{session.clientName ?? "MCP"}</span>
+                  <span>{formatTime(session.startedAt)}</span>
+                </span>
+              </button>
+            );
+          })}
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <section className="mcp-stage" aria-label="会话输出">
           {selected ? (
             <>
-              <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-                <span className="text-[11px] font-medium text-foreground">
-                  {selected.connectionAlias ?? "未知连接"}
-                </span>
-                {selected.environment && (
-                  <span className="text-[10px] text-muted-foreground">
-                    {ENV_LABELS[selected.environment]}
+              <div className="mcp-stage-head">
+                <div className="mcp-stage-title">
+                  <strong>{selected.connectionAlias ?? "未知连接"}</strong>
+                  {selected.environment && (
+                    <span className="mcp-env">
+                      {ENV_LABELS[selected.environment]}
+                    </span>
+                  )}
+                  <span className="mcp-stage-kind">
+                    {selected.kind === "terminal"
+                      ? "AI 交互终端"
+                      : "AI 命令（只读）"}
                   </span>
-                )}
-                <span className="text-[10px] text-muted-foreground">
-                  {selected.kind === "terminal" ? "AI 交互终端" : "AI 命令（只读）"}
-                </span>
-                <span className="text-[10px] text-muted-foreground">
-                  {selected.clientName ?? "MCP"}
-                  {selected.clientVersion ? ` ${selected.clientVersion}` : ""}
-                </span>
-                <div className="ml-auto flex items-center gap-2">
+                </div>
+                <div className="mcp-stage-actions">
+                  <span className="mcp-client">
+                    {selected.clientName ?? "MCP"}
+                    {selected.clientVersion ? ` ${selected.clientVersion}` : ""}
+                  </span>
+                  {selected.status !== "running" && (
+                    <span className="mcp-exit">
+                      {selected.exitCode != null
+                        ? `exit ${selected.exitCode}`
+                        : selected.status}
+                    </span>
+                  )}
                   {selected.connectionId && (
                     <Button
                       variant="outline"
@@ -435,43 +439,38 @@ export default function McpMonitor({ onClose, onOpenTerminal }: Props) {
                       打开普通终端
                     </Button>
                   )}
-                  {selected.status !== "running" && (
-                    <span className="text-[10px] text-muted-foreground">
-                      {selected.exitCode != null
-                        ? `exit ${selected.exitCode}`
-                        : selected.status}
-                    </span>
-                  )}
                 </div>
               </div>
               <div
                 className={cn(
-                  "flex items-center gap-2 border-b px-3 py-1.5 text-[10px]",
-                  selected.kind === "terminal"
-                    ? "border-primary/20 bg-primary/5 text-primary"
-                    : "border-border/60 bg-secondary/30 text-muted-foreground",
+                  "mcp-stage-note",
+                  selected.kind === "terminal" ? "is-shared" : "is-readonly",
                 )}
+                role="note"
               >
-                {selected.kind === "terminal"
-                  ? "共享终端：AI 与你的输入都会进入同一个 PTY；注意 AI 也可能在你输入时写入。"
-                  : "AI 通过 exec 通道执行，此视图只读；用户输入不会进入该命令。"}
+                {selected.kind === "terminal" ? (
+                  <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Lock className="size-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {selected.kind === "terminal"
+                    ? "共享终端：AI 与你的输入都会进入同一个 PTY；注意 AI 也可能在你输入时写入。"
+                    : "AI 通过 exec 通道执行，此视图只读；用户输入不会进入该命令。"}
+                </span>
               </div>
-              <div className="min-h-0 flex-1">
+              <div className="mcp-terminal-wrap">
                 <McpTerminalView key={selected.id} session={selected} />
               </div>
             </>
           ) : (
-            <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
-              <TerminalSquare className="size-8 text-muted-foreground/50" />
-              <p className="m-0 text-sm font-medium text-foreground">
-                选择一个 MCP 会话
-              </p>
-              <p className="m-0 max-w-sm text-[11px] leading-relaxed text-muted-foreground">
-                左侧会列出正在运行和刚刚结束的 AI 命令与交互终端。
-              </p>
+            <div className="mcp-stage-empty">
+              <TerminalSquare className="size-7" aria-hidden="true" />
+              <p className="mcp-empty-title">选择一个 MCP 会话</p>
+              <p>左侧会列出正在运行和刚刚结束的 AI 命令与交互终端。</p>
             </div>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );

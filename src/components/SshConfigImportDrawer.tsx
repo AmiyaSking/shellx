@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { X } from "lucide-react";
 import { api } from "../lib/api";
 import type {
   Connection,
@@ -302,7 +303,7 @@ export default function SshConfigImportDrawer({
             </p>
           </div>
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="关闭">
-            ×
+            <X className="size-4" aria-hidden="true" />
           </Button>
         </div>
 
