@@ -145,7 +145,7 @@ export default function TabBar({
 
   return (
     <div
-      className="relative z-30 flex h-10 shrink-0 select-none items-center border-b border-border bg-sidebar"
+      className="relative z-30 flex h-10 shrink-0 select-none items-center bg-sidebar"
       data-tauri-drag-region="deep"
     >
       <div

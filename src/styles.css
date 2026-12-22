@@ -117,12 +117,11 @@ small {
 .explorer {
   flex: none;
   overflow: hidden;
-  border-right: 1px solid var(--border);
   background: var(--sidebar);
-  transition: width 300ms var(--rx-ease-drawer), border-color 300ms var(--rx-ease-drawer);
+  transition: width 300ms var(--rx-ease-drawer);
 }
 .explorer-open { width: 264px; }
-.explorer-closed { width: 0; border-right-color: transparent; pointer-events: none; }
+.explorer-closed { width: 0; pointer-events: none; }
 .explorer-inner { width: 264px; flex: none; }
 .explorer-heading { color: var(--muted-foreground); }
 
@@ -247,7 +246,7 @@ small {
 .terminal-pane { flex: 1; background: var(--terminal-bg); }
 .pane-divider {
   position: relative;
-  flex: 0 0 5px;
+  flex: 0 0 1px;
   z-index: 2;
   background: var(--border);
   transition: background-color var(--rx-fast) linear;
@@ -480,8 +479,8 @@ body.is-resizing-panes-column, body.is-resizing-panes-column * { cursor: row-res
 .exit-modal { width: min(580px, 94vw); }
 .exit-body { display: flex; flex-direction: column; gap: 12px; padding: 2px 24px 4px; }
 .exit-warning { margin: 0; padding: 10px 12px; border-radius: var(--rx-radius-sm); border: 1px solid color-mix(in srgb, var(--destructive) 32%, transparent); background: color-mix(in srgb, var(--destructive) 9%, var(--popover)); color: var(--destructive); font-size: var(--rx-font-meta); line-height: 1.6; }
-.exit-remember { display: inline-flex; align-items: center; gap: 8px; font-size: var(--rx-font-meta); color: var(--muted-foreground); cursor: pointer; }
-.exit-remember input[type="checkbox"], .check input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--primary); }
+.exit-remember { display: inline-flex; align-items: center; gap: 9px; font-size: var(--rx-font-meta); color: var(--muted-foreground); cursor: pointer; user-select: none; transition: color var(--rx-fast) ease; }
+.exit-remember:hover { color: var(--foreground); }
 .approval-modal { width: min(700px, 94vw); }
 .approval-kicker { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .risk-badge, .source-badge {
@@ -501,7 +500,8 @@ body.is-resizing-panes-column, body.is-resizing-panes-column * { cursor: row-res
 .meta-label { font-size: var(--rx-font-meta); color: var(--muted-foreground); }
 .approval-section { margin: 18px 24px 0; }
 .approval-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: var(--rx-font-meta); font-weight: 500; color: var(--muted-foreground); }
-.check { display: inline-flex; align-items: center; gap: 7px; font-weight: 400; color: var(--foreground); cursor: pointer; }
+.check { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; font-weight: 400; color: var(--foreground); cursor: pointer; user-select: none; }
+.check [data-slot="checkbox"] { flex: none; }
 .command-block { display: block; margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--rx-radius-sm); background: color-mix(in srgb, var(--background) 86%, var(--popover)); color: var(--foreground); font-family: var(--font-mono); font-size: 12.5px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: auto; }
 .command-editor { display: block; width: 100%; margin: 0; padding: 12px 14px; border: 1px solid var(--input); border-radius: var(--rx-radius-sm); background: var(--background); color: var(--foreground); font-family: var(--font-mono); font-size: 12.5px; line-height: 1.7; resize: vertical; outline: none; transition: border-color var(--rx-fast) linear, box-shadow var(--rx-fast) linear; }
 .command-editor:focus { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 24%, transparent); }
@@ -637,10 +637,9 @@ code, kbd, samp { font-family: var(--font-mono); }
 }
 .form-grid label.checkbox-field { flex-direction: row; align-items: center; gap: 8px; line-height: 1.5; }
 .form-grid input:not([type="checkbox"]):not([type="radio"]),
-.form-grid select, .form-grid textarea,
-.forward-form-grid input, .forward-form-grid select,
-.auth-prompt-field input, .sftp-connect-row select, .sftp-path-input,
-.settings-row select, .mcp-policy-search, .settings-textarea {
+.form-grid textarea,
+.forward-form-grid input,
+.auth-prompt-field input, .mcp-policy-search, .settings-textarea {
   width: 100%; height: 36px; padding: 0 12px; border-radius: var(--rx-radius-control);
   border: 1px solid var(--input); background: var(--card); color: var(--foreground);
   font-size: 13px; font-family: inherit; outline: none;
@@ -649,18 +648,16 @@ code, kbd, samp { font-family: var(--font-mono); }
 .form-grid textarea, .settings-textarea { height: auto; padding: 9px 11px; line-height: 1.6; resize: vertical; }
 .form-grid textarea { min-height: 84px; font-family: var(--font-mono); font-size: 12.5px; }
 .form-grid input::placeholder, .form-grid textarea::placeholder, .forward-form-grid input::placeholder, .auth-prompt-field input::placeholder, .sftp-path-input::placeholder { color: var(--muted-foreground); opacity: .75; }
-.form-grid input:hover, .form-grid select:hover, .form-grid textarea:hover,
-.forward-form-grid input:hover, .forward-form-grid select:hover, .auth-prompt-field input:hover,
-.sftp-connect-row select:hover, .sftp-path-input:hover, .mcp-policy-search:hover { border-color: color-mix(in srgb, var(--foreground) 26%, transparent); }
-.form-grid input:focus, .form-grid select:focus, .form-grid textarea:focus,
-.forward-form-grid input:focus, .forward-form-grid select:focus, .auth-prompt-field input:focus,
-.sftp-connect-row select:focus, .sftp-path-input:focus, .settings-row select:focus,
-.mcp-policy-search:focus, .settings-textarea:focus, .command-editor:focus {
+.form-grid input:hover, .form-grid textarea:hover,
+.forward-form-grid input:hover, .auth-prompt-field input:hover,
+.mcp-policy-search:hover { border-color: color-mix(in srgb, var(--foreground) 26%, transparent); }
+.form-grid input:focus, .form-grid textarea:focus,
+.forward-form-grid input:focus, .auth-prompt-field input:focus,
+.mcp-policy-search:focus-visible, .settings-textarea:focus, .command-editor:focus {
   outline: none; border-color: var(--primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
 }
 .form-grid input.is-invalid, .form-grid select.is-invalid { border-color: var(--destructive); }
-.form-grid label.checkbox-field input, .check input, .import-row input[type="checkbox"], .mcp-policy-check input, .exit-remember input { accent-color: var(--primary); }
 .form-error {
   margin: 0; padding: 9px 12px; border-radius: var(--rx-radius-sm); font-size: 12.5px; line-height: 1.55;
   color: var(--destructive); background: color-mix(in srgb, var(--destructive) 7%, transparent);
@@ -763,7 +760,9 @@ code, kbd, samp { font-family: var(--font-mono); }
 }
 .import-row:hover { background: color-mix(in srgb, var(--foreground) 5%, transparent); border-color: var(--border); }
 .import-row.is-existing { opacity: .55; }
-.import-row input[type="checkbox"] { margin-top: 3px; width: 14px; height: 14px; }
+.import-row [data-slot="checkbox"] { margin-top: 2px; }
+.import-row:has([data-state="checked"]) { border-color: color-mix(in srgb, var(--primary) 22%, transparent); background: color-mix(in srgb, var(--primary) 6%, transparent); }
+.import-row:has([data-state="checked"]):hover { border-color: color-mix(in srgb, var(--primary) 34%, transparent); background: color-mix(in srgb, var(--primary) 8%, transparent); }
 .import-main { min-width: 0; flex: 1; }
 .import-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--foreground); }
 .import-sub { margin-top: 3px; font-family: var(--font-mono); font-size: 12px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -772,7 +771,8 @@ code, kbd, samp { font-family: var(--font-mono); }
 
 /* ── SFTP ─────────────────────────────────────────────────── */
 .sftp-connect-row { display: flex; align-items: center; gap: 8px; }
-.sftp-connect-row select { flex: 1; min-width: 0; cursor: pointer; }
+/* The shared Select primitive draws the field; this row only allocates width. */
+.sftp-connect-row [data-slot="select-wrapper"] { flex: 1; min-width: 0; }
 .sftp-pathbar { display: flex; align-items: center; gap: 6px; }
 .sftp-path-input { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 12.5px; }
 .sftp-list { border-radius: var(--rx-radius-sm); border: 1px solid var(--border); background: var(--card); overflow: hidden; }
@@ -842,9 +842,9 @@ code, kbd, samp { font-family: var(--font-mono); }
 .mcp-policy-defaults { display: flex; flex-wrap: wrap; gap: 12px 16px; }
 .mcp-policy-field { display: flex; flex: 1; min-width: 220px; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted-foreground); }
 .mcp-policy-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.mcp-policy-search { flex: 1; min-width: 160px; font-size: 12.5px; }
-.mcp-policy-check { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; color: var(--muted-foreground); cursor: pointer; }
-.mcp-policy-check input { width: 14px; height: 14px; }
+.mcp-policy-search { flex: 1; min-width: 160px; font-size: 13px; }
+.mcp-policy-check { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 4px; white-space: nowrap; font-size: 12.5px; color: var(--muted-foreground); cursor: pointer; user-select: none; border-radius: var(--rx-radius-sm); transition: color var(--rx-fast) ease; }
+.mcp-policy-check:hover { color: var(--foreground); }
 .mcp-policy-table { border: 1px solid var(--border); border-radius: var(--rx-radius-sm); overflow-x: auto; }
 .mcp-policy-row {
   display: grid; grid-template-columns: minmax(170px, 1.8fr) 56px minmax(210px, 1.5fr) minmax(180px, 1.25fr) minmax(130px, 1fr);
@@ -853,6 +853,8 @@ code, kbd, samp { font-family: var(--font-mono); }
 }
 .mcp-policy-row-head { border-top: 0; background: color-mix(in srgb, var(--foreground) 4%, transparent); color: var(--muted-foreground); font-size: 12px; font-weight: 500; }
 .mcp-policy-row-child { background: color-mix(in srgb, var(--foreground) 2%, transparent); }
+.mcp-policy-row > :nth-child(2) { display: flex; align-items: center; justify-content: center; }
+.mcp-policy-row-head > :nth-child(2) { justify-content: flex-start; padding-left: 2px; }
 .mcp-policy-resource { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--foreground); }
 .mcp-policy-resource small { font-size: 12px; color: var(--muted-foreground); }
 .mcp-policy-capabilities {
@@ -994,13 +996,9 @@ code, kbd, samp { font-family: var(--font-mono); }
 .audit-preset:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .audit-preset-group { padding-bottom: 15px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
 
-.audit-select {
-  width: 100%; height: 34px; margin: 0; padding: 0 10px; border-radius: var(--rx-radius-control); border: 1px solid var(--input);
-  background: var(--card); color: var(--foreground); font-family: inherit; font-size: 12.5px; cursor: pointer; outline: none;
-  transition: border-color var(--rx-fast) ease;
-}
-.audit-select:hover { border-color: color-mix(in srgb, var(--foreground) 26%, transparent); }
-.audit-select:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent); }
+/* Filter rail select uses the shared Select primitive at a compact height. */
+.audit-filter-group [data-slot="select"] { height: 34px; font-size: 12.5px; }
+
 .audit-clear-all { padding: 4px 7px; border: 0; background: transparent; color: var(--muted-foreground); font-family: inherit; font-size: 12px; cursor: pointer; border-radius: var(--rx-radius-pill); transition: color 110ms ease; }
 .audit-clear-all:hover { color: var(--foreground); }
 
@@ -1290,6 +1288,7 @@ code, kbd, samp { font-family: var(--font-mono); }
 
 [hidden] { display: none !important; }
 
+/* 工作台是一只圆角腔体：外框只描一次边，内部的终端、页面与侧坞共用这一圈轮廓。 */
 .workspace-stage {
   position: relative;
   display: flex;
@@ -1297,7 +1296,10 @@ code, kbd, samp { font-family: var(--font-mono); }
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--rx-radius-lg);
   background: var(--background);
+  isolation: isolate;
   container-type: inline-size;
   container-name: workspace-stage;
 }
@@ -1312,14 +1314,10 @@ code, kbd, samp { font-family: var(--font-mono); }
   background: var(--background);
 }
 .workspace-terminal { flex: 1 1 0%; min-width: 0; min-height: 0; }
-/* 有会话时，终端是一块嵌在工作区里的圆润玻璃画布；空态仍保留留白排版。 */
+/* 终端直接铺满工作区；相邻面板靠一条共用描边衔接，不再内缩成悬浮卡片。 */
 .workspace-terminal:has(.tab-panes) {
-  margin: 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--rx-radius-lg);
   overflow: hidden;
   background: var(--background);
-  box-shadow: 0 12px 26px -24px rgb(var(--shadow-color) / 0.8);
 }
 
 .workspace-panel {
@@ -1612,11 +1610,13 @@ code, kbd, samp { font-family: var(--font-mono); }
 
 /* ---------- MCP: one destination, three editorial subviews ---------- */
 
-.mcp-workspace { animation: none; }
+/* MCP 工作台：标题留在画布上，下方三块视图各自住进同一只圆角仪表盘。 */
+.mcp-workspace { animation: none; background: var(--background); }
 .mcp-workspace .mcp-workspace-head {
   align-items: flex-end;
   gap: 8px 24px;
   padding: 20px 26px 0;
+  border-bottom: 0;
   background: var(--background);
 }
 .mcp-workspace .mcp-workspace-head .workspace-page-heading { padding-bottom: 15px; }
@@ -1667,7 +1667,18 @@ code, kbd, samp { font-family: var(--font-mono); }
 }
 .workspace-switch-tab.is-active svg { color: var(--primary); opacity: 1; }
 
-.mcp-workspace-stage { display: flex; flex: 1 1 0%; min-width: 0; min-height: 0; background: var(--background); }
+.mcp-workspace-stage {
+  display: flex;
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  margin: 12px 14px 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--rx-radius-md);
+  background: var(--background);
+  isolation: isolate;
+}
 .mcp-workspace-view {
   display: flex;
   flex: 1 1 0%;
@@ -1688,62 +1699,72 @@ code, kbd, samp { font-family: var(--font-mono); }
   justify-content: space-between;
   gap: 12px;
   min-height: 44px;
-  margin: 12px 24px 0;
-  padding: 8px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--rx-radius-md);
+  padding: 8px 22px;
+  border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--sidebar) 52%, var(--background));
 }
 .mcp-monitor-state { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 12px; color: var(--muted-foreground); white-space: nowrap; }
 .mcp-monitor-label { color: var(--foreground); font-size: 12.5px; font-weight: 550; }
 .mcp-monitor-bar .mcp-running-summary { padding: 0; }
+/* 临时提醒是一枚圆角批注，浮在仪表盘里，不再切成第二道通栏色带。 */
 .mcp-monitor .mcp-banner {
-  margin: 10px 24px 0;
-  padding: 10px 14px;
+  margin: 12px 14px 0;
+  padding: 9px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--rx-radius-md);
+  border-radius: var(--rx-radius-control);
 }
 .mcp-monitor .mcp-banner.is-note {
   border-color: color-mix(in srgb, var(--warning) 24%, var(--border));
   background: color-mix(in srgb, var(--warning) 6%, var(--sidebar));
 }
-.mcp-monitor .mcp-banner.is-error { border-color: color-mix(in srgb, var(--destructive) 28%, transparent); }
+.mcp-monitor .mcp-banner.is-error {
+  border-color: color-mix(in srgb, var(--destructive) 30%, var(--border));
+  background: color-mix(in srgb, var(--destructive) 7%, var(--sidebar));
+}
+.mcp-monitor .mcp-banner + .mcp-body { margin-top: 12px; }
 .mcp-monitor .mcp-body {
   flex: 1 1 0%;
   min-height: 0;
-  margin: 10px 24px 18px;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--rx-radius-lg);
   background: color-mix(in srgb, var(--sidebar) 52%, var(--background));
 }
 
-/* Embedded policy: document flow with a pinned action ledger at the foot. */
+/* Embedded policy: a status strip, a scrollable document and a docked action strip. */
 .mcp-policy-panel {
   --mcp-gutter: max(26px, calc((100% - 1140px) / 2));
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: transparent;
+}
+.mcp-policy-panel.is-loading { align-items: flex-start; gap: 10px; padding: 30px var(--mcp-gutter) 22px; overflow-y: auto; overscroll-behavior: contain; color: var(--muted-foreground); }
+.mcp-policy-scroll {
   display: flex;
   flex: 1 1 0%;
   flex-direction: column;
   gap: 15px;
   min-width: 0;
   min-height: 0;
-  padding: 22px var(--mcp-gutter) 0;
+  padding: 22px var(--mcp-gutter) 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: var(--background);
 }
-.mcp-policy-panel.is-loading { align-items: flex-start; gap: 10px; padding-top: 30px; color: var(--muted-foreground); }
 .mcp-policy-panel.is-loading > p { margin: 0; font-size: 12.5px; line-height: 1.65; }
 .mcp-subhead { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .mcp-subhead h3 { margin: 0 0 5px; color: var(--foreground); font-size: 15px; font-weight: 600; line-height: 1.4; letter-spacing: -0.012em; }
 .mcp-subhead p { max-width: 76ch; margin: 0; color: var(--muted-foreground); font-size: 12.5px; line-height: 1.7; }
 
 .mcp-policy-panel .mcp-policy-summary {
+  flex: none;
   align-items: center;
   gap: 5px 22px;
-  padding: 11px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--rx-radius-md);
+  padding: 11px var(--mcp-gutter);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
   background: color-mix(in srgb, var(--sidebar) 52%, var(--background));
   color: var(--muted-foreground);
   font-size: 12.5px;
@@ -1766,25 +1787,18 @@ code, kbd, samp { font-family: var(--font-mono); }
   border-radius: var(--rx-radius-md);
   background: color-mix(in srgb, var(--background) 58%, transparent);
 }
-.mcp-policy-panel .mcp-policy-search { border-radius: var(--rx-radius-pill); padding-inline: 14px; }
+.mcp-policy-panel .mcp-policy-search { height: 36px; padding-inline: 12px; font-size: var(--rx-font-body); }
 .mcp-policy-panel .mcp-policy-tool { padding: 5px 0; }
 .mcp-policy-footer {
-  position: sticky;
-  bottom: 0;
-  z-index: 4;
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  bottom: 10px;
-  margin: 4px 0 10px;
-  padding: 12px 18px;
-  border: 1px solid var(--border);
-  border-radius: var(--rx-radius-md);
-  background: color-mix(in srgb, var(--sidebar) 78%, var(--background));
-  box-shadow: var(--rx-elevation-popover);
+  padding: 12px var(--mcp-gutter);
+  border-top: 1px solid var(--border);
+  background: var(--sidebar);
 }
 .mcp-policy-footer .mcp-policy-messages { display: flex; flex: 1 1 220px; flex-wrap: wrap; gap: 3px 12px; min-width: 0; font-size: 12px; line-height: 1.6; }
 .mcp-policy-footer .drawer-actions { margin-left: auto; }
@@ -1866,7 +1880,8 @@ code, kbd, samp { font-family: var(--font-mono); }
 }
 .dock-shell[data-open] {
   width: var(--dock-width);
-  padding: 8px 10px 10px 6px;
+  overflow: hidden;
+  background: transparent;
   opacity: 1;
   pointer-events: auto;
   transition: none;
@@ -1880,9 +1895,9 @@ code, kbd, samp { font-family: var(--font-mono); }
 .dock-shell[data-resizing] .dock-frame { animation: none; }
 .dock-resizer {
   position: absolute;
-  inset: 8px auto 10px 0;
+  inset: 0 auto 0 0;
   z-index: 5;
-  width: 14px;
+  width: 12px;
   cursor: col-resize;
   touch-action: none;
   outline: none;
@@ -1892,27 +1907,26 @@ code, kbd, samp { font-family: var(--font-mono); }
   position: absolute;
   top: 18px;
   bottom: 18px;
-  left: 5px;
+  left: 0;
   width: 2px;
-  border-radius: var(--rx-radius-pill);
   background: var(--primary);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 45%, transparent);
   opacity: 0;
   transition: opacity var(--rx-fast) linear;
 }
 .dock-resizer:hover::after, .dock-resizer:focus-visible::after, .dock-shell[data-resizing] .dock-resizer::after { opacity: 1; }
 .dock-resizer:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; border-radius: var(--rx-radius-sm); }
+/* 侧坞嵌在工作台腔体的右缘：左侧两角收成圆角，与终端只共用一条竖线。 */
 .dock-frame {
-  width: calc(var(--dock-width) - 16px);
+  width: 100%;
   height: 100%;
   flex: none;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--rx-radius-lg);
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: var(--rx-radius-lg) 0 0 var(--rx-radius-lg);
   color: var(--foreground);
   background: var(--sidebar);
-  box-shadow: 0 18px 38px -28px rgb(var(--shadow-color) / 0.88);
   font-size: 13px;
 }
 .dock-shell .drawer-head { padding: 20px 22px 16px; gap: 12px; }
@@ -1927,9 +1941,10 @@ code, kbd, samp { font-family: var(--font-mono); }
     z-index: 30;
     width: min(var(--dock-width), 100%);
   }
-  .dock-shell[data-open] .dock-frame { width: calc(100% - 16px); }
+  .dock-shell[data-open] .dock-frame { width: 100%; }
 }
 @container workspace-stage (max-width: 820px) {
+  .mcp-workspace-stage { margin: 10px 10px 10px; }
   .settings-nav { flex-basis: 180px; width: 180px; padding: 18px 10px 22px 12px; }
   .settings-page .settings-body { padding: 4px 28px 0; }
   .audit-workspace .audit-header { padding: 16px 20px 14px; }
@@ -1958,17 +1973,48 @@ code, kbd, samp { font-family: var(--font-mono); }
   .settings-scroll { flex: 1 1 0%; }
   .settings-page .settings-body { max-width: none; padding: 0 22px; }
   .mcp-workspace .mcp-workspace-head { gap: 2px 16px; padding: 16px 18px 0; }
+  .mcp-workspace-stage { margin: 10px; border-radius: var(--rx-radius-control); }
   .mcp-workspace .mcp-workspace-head .workspace-page-heading { flex-basis: 100%; padding-bottom: 10px; }
   .workspace-switch { align-self: flex-start; }
-  .mcp-policy-panel, .mcp-config-panel { --mcp-gutter: 18px; padding-top: 18px; padding-bottom: 22px; }
+  .mcp-policy-panel, .mcp-config-panel { --mcp-gutter: 18px; }
+  .mcp-config-panel { padding-top: 18px; padding-bottom: 22px; }
+  .mcp-policy-scroll { padding-top: 18px; padding-bottom: 20px; }
+  .mcp-policy-panel.is-loading { padding-top: 20px; padding-bottom: 22px; }
   .mcp-config-panel .mcp-config-facts > div { grid-template-columns: 1fr; gap: 3px; }
-  .mcp-banner { padding-inline: 14px !important; }
-  .mcp-monitor-bar { margin: 10px 18px 0; padding: 8px 14px; }
-  .mcp-monitor .mcp-banner { margin: 8px 18px 0; }
-  .mcp-monitor .mcp-body { margin: 8px 18px 14px; }
+  .mcp-banner { padding-inline: 18px !important; }
+  .mcp-monitor-bar { padding: 8px 18px; }
+  .mcp-monitor .mcp-banner { padding: 10px 18px; }
   .dock-shell .drawer-head { padding: 18px 18px 14px; }
   .dock-shell .drawer-scroll { padding: 16px 18px 20px; }
 }
+
+/* ---------- Shared controls: quiet copper checkbox, in-app prompts ---------- */
+
+/* Checkbox: square-ish, hairline border, copper fill with ink check. The hit
+   target is enlarged with a pseudo-element so table cells keep visual density. */
+[data-slot="checkbox"][data-state="checked"],
+[data-slot="checkbox"][data-state="indeterminate"] {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+[data-slot="checkbox"][data-state="checked"]:hover,
+[data-slot="checkbox"][data-state="indeterminate"]:hover {
+  border-color: color-mix(in srgb, var(--primary) 82%, var(--foreground));
+  background: color-mix(in srgb, var(--primary) 90%, var(--foreground));
+}
+[data-slot="checkbox-indicator"] svg {
+  animation: rx-check-in 140ms var(--rx-ease-out) both;
+}
+@keyframes rx-check-in {
+  from { opacity: 0; transform: scale(0.7); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* Prompt dialog body sits between the standard modal head and foot. */
+.prompt-body { display: flex; flex-direction: column; gap: 8px; padding: 0 24px 4px; }
+.prompt-body label { font-size: var(--rx-font-meta); font-weight: 500; color: var(--muted-foreground); }
+.prompt-body [data-slot="input"] { height: 40px; padding-inline: 12px; font-size: var(--rx-font-body); }
+.confirm-modal .modal-foot { gap: 12px; }
+.prompt-modal { width: min(460px, 94vw); }
 
 @media (prefers-reduced-motion: reduce) {
   .workspace-panel, .mcp-workspace-view, .dock-shell[data-open] .dock-frame {
@@ -1982,4 +2028,6 @@ code, kbd, samp { font-family: var(--font-mono); }
   .dock-resizer::after { transition: opacity 100ms linear !important; }
   .settings-nav-item { transition: none !important; }
   [data-slot="segmented-thumb"], .audit-range-thumb { transition: none !important; }
+  [data-slot="checkbox-indicator"] svg { animation: none; }
+  [data-slot="checkbox"] { transform: none !important; }
 }

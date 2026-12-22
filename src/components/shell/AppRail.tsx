@@ -125,7 +125,7 @@ export default function AppRail({
     <nav
       ref={navRef}
       aria-label="主导航"
-      className="relative flex h-full w-12 shrink-0 flex-col items-center gap-1 border-r border-border bg-sidebar py-2.5"
+      className="relative flex h-full w-12 shrink-0 flex-col items-center gap-1 bg-sidebar py-2.5"
       data-tauri-drag-region="deep"
     >
       <span

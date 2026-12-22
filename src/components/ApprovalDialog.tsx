@@ -7,6 +7,7 @@ import {
   type CommandOutcome,
 } from "../lib/types";
 import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
 
 interface Props {
   approval: ApprovalRequest;
@@ -90,10 +91,9 @@ export default function ApprovalDialog({ approval, onResolved }: Props) {
           <div className="approval-section-head">
             <span>完整命令</span>
             <label className="check">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={editing}
-                onChange={(event) => setEditing(event.target.checked)}
+                onCheckedChange={(checked) => setEditing(checked === true)}
               />
               修改后执行
             </label>

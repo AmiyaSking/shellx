@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CloseAction } from "../lib/api";
 import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
 
 interface Props {
   /** Live PTY sessions at the moment the window close was requested. */
@@ -61,10 +62,9 @@ export default function CloseConfirmDialog({ sessions, onChoose }: Props) {
             className="exit-remember"
             title="勾选后按本次选择执行，可在设置 → 窗口与后台中修改"
           >
-            <input
-              type="checkbox"
+            <Checkbox
               checked={remember}
-              onChange={(event) => setRemember(event.target.checked)}
+              onCheckedChange={(checked) => setRemember(checked === true)}
             />
             <span>不要再询问</span>
           </label>

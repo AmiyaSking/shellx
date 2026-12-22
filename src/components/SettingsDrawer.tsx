@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import {
   comboFromEvent,
@@ -24,6 +24,7 @@ import type { AccessClientHandlerStatus } from "../lib/types";
 import { Button } from "./ui/button";
 import { PillGroup } from "./ui/pill-group";
 import { Switch } from "./ui/switch";
+import ConfirmDialog from "./ConfirmDialog";
 interface Props {
   active: boolean;
 }
@@ -53,6 +54,13 @@ const THEME_PREVIEW: Record<ThemeId, { bg: string; chrome: string; fg: string; m
 export default function SettingsDrawer({ active }: Props) {
   const [activeSection, setActiveSection] = useState<SettingsSectionId>("appearance");
   const scrollRef = useRef<HTMLDivElement>(null);
+  // While a nav click drives the smooth scroll, the scroll listener must not
+  // second-guess the highlight: sections passed on the way would flash the old
+  // tab before the new one arrives.
+  const scrollLock = useRef<SettingsSectionId | null>(null);
+  const settleTimer = useRef<number | null>(null);
+  // Pending switch to the AccessClient protocol handler confirmation.
+  const [pendingAccessClient, setPendingAccessClient] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [redactionText, setRedactionText] = useState("");
   const [redactionBusy, setRedactionBusy] = useState(false);
@@ -201,14 +209,6 @@ export default function SettingsDrawer({ active }: Props) {
   };
 
   const changeAccessClientHandler = async (enabled: boolean) => {
-    if (
-      enabled &&
-      !window.confirm(
-        "将把当前用户的 accessclient:// 链接交给 ShellX 打开；RDP 等非 SFTP/终端链接会转交原 AccessClient。继续？",
-      )
-    ) {
-      return;
-    }
     setAccessClientHandlerBusy(true);
     setAccessClientHandlerError(null);
     setAccessClientHandlerNotice(null);
@@ -233,18 +233,69 @@ export default function SettingsDrawer({ active }: Props) {
     saveSettings(next);
   };
 
+  const finishScrollLock = useCallback(() => {
+    if (settleTimer.current !== null) {
+      window.clearTimeout(settleTimer.current);
+      settleTimer.current = null;
+    }
+    scrollLock.current = null;
+  }, []);
+
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+    // Chromium (WebView2) reports the true end of a programmatic smooth scroll.
+    container.addEventListener("scrollend", finishScrollLock);
+    return () => {
+      container.removeEventListener("scrollend", finishScrollLock);
+      if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
+    };
+  }, [finishScrollLock]);
+
+  // Any direct input from the user takes the scroll back immediately.
+  const takeOverScroll = () => {
+    if (scrollLock.current === null) return;
+    finishScrollLock();
+  };
+
   const jumpToSection = (id: SettingsSectionId) => {
     const container = scrollRef.current;
     const target = document.getElementById("settings-" + id);
-    if (!container || !target) return;
+    // The highlight follows the intent immediately.
     setActiveSection(id);
+    if (!container || !target) return;
+    if (settleTimer.current !== null) {
+      window.clearTimeout(settleTimer.current);
+      settleTimer.current = null;
+    }
+    const containerTop = container.getBoundingClientRect().top;
+    const delta = target.getBoundingClientRect().top - containerTop;
+    if (Math.abs(delta) <= 2) {
+      scrollLock.current = null;
+      return;
+    }
+    // Lock the scroll spy for the duration of the journey so sections passed
+    // on the way cannot pull the highlight back to where we came from.
+    scrollLock.current = id;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+    const destinationTop = Math.min(
+      maxScroll,
+      Math.max(0, container.scrollTop + delta - (parseFloat(getComputedStyle(target).scrollMarginTop) || 0)),
+    );
+    const distance = Math.abs(destinationTop - container.scrollTop);
     target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    // Fallback for engines without `scrollend`: a generous estimate of the
+    // smooth-scroll duration for this distance.
+    const settleMs = reduced ? 50 : Math.min(1400, 380 + distance * 0.45);
+    settleTimer.current = window.setTimeout(finishScrollLock, settleMs);
   };
 
   const trackSettingsScroll = () => {
     const container = scrollRef.current;
     if (!container) return;
+    // While a nav click drives the scroll, the highlight belongs to that click.
+    if (scrollLock.current !== null) return;
     const top = container.getBoundingClientRect().top;
     let current: SettingsSectionId = SETTINGS_SECTIONS[0].id;
     for (const item of SETTINGS_SECTIONS) {
@@ -304,6 +355,10 @@ export default function SettingsDrawer({ active }: Props) {
           ref={scrollRef}
           className="settings-scroll rx-scroll"
           onScroll={trackSettingsScroll}
+          onWheel={takeOverScroll}
+          onTouchStart={takeOverScroll}
+          onKeyDown={takeOverScroll}
+          onMouseDown={takeOverScroll}
         >
         <div className="settings-body">
           <section id="settings-appearance" data-settings-section="appearance" className="settings-section">
@@ -460,9 +515,13 @@ export default function SettingsDrawer({ active }: Props) {
                   aria-label="接管 accessclient:// 链接"
                   checked={accessClientHandler.registered}
                   disabled={accessClientHandlerBusy}
-                  onCheckedChange={(registered) =>
-                    void changeAccessClientHandler(registered)
-                  }
+                  onCheckedChange={(registered) => {
+                    if (registered) {
+                      setPendingAccessClient(true);
+                    } else {
+                      void changeAccessClientHandler(false);
+                    }
+                  }}
                 />
               </label>
             )}
@@ -680,6 +739,19 @@ export default function SettingsDrawer({ active }: Props) {
         </div>
         </div>
       </div>
+
+      {pendingAccessClient && (
+        <ConfirmDialog
+          title="接管 accessclient:// 链接？"
+          description="当前用户的 accessclient:// 链接将交给 ShellX 打开；RDP 等非 SFTP/终端链接会转交原 AccessClient。"
+          confirmLabel="接管"
+          onCancel={() => setPendingAccessClient(false)}
+          onConfirm={() => {
+            setPendingAccessClient(false);
+            void changeAccessClientHandler(true);
+          }}
+        />
+      )}
     </section>
   );
 }

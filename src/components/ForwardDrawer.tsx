@@ -10,6 +10,7 @@ import type {
 } from "../lib/types";
 import { Button } from "./ui/button";
 import { PillGroup } from "./ui/pill-group";
+import { Select } from "./ui/select";
 import { Switch } from "./ui/switch";
 import ConfirmDialog from "./ConfirmDialog";
 import DockShell from "./shell/DockShell";
@@ -264,7 +265,7 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
             <div className="forward-form-grid">
               <label>
                 <span>连接</span>
-                <select
+                <Select
                   value={form.connectionId}
                   onChange={(event) => set("connectionId", event.target.value)}
                 >
@@ -276,7 +277,7 @@ export default function ForwardDrawer({ connections, open, onClose }: Props) {
                       {connection.alias}（{connection.host}）
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               <div className="form-field">
                 <span>类型</span>

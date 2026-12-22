@@ -24,7 +24,7 @@ export default function StatusBar({
     mcpInfo?.status === "running" || mcpInfo?.status === "ready";
 
   return (
-    <footer className="flex h-7 shrink-0 select-none items-center gap-2.5 border-t border-border bg-sidebar px-3 font-mono text-[11px] leading-none text-muted-foreground">
+    <footer className="flex h-7 shrink-0 select-none items-center gap-2.5 bg-sidebar px-3 font-mono text-[11px] leading-none text-muted-foreground">
       <span className="flex min-w-0 items-center gap-1.5">
         {activeConnection ? (
           <>

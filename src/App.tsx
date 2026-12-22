@@ -1352,7 +1352,7 @@ export default function App() {
           onCollapse={() => setExplorerOpen(false)}
         />
 
-        <main className="flex min-w-0 flex-1 flex-col bg-background">
+        <main className="flex min-w-0 flex-1 flex-col bg-sidebar">
           {error && (
             <div role="alert" className="rx-banner rx-reveal flex shrink-0 items-center gap-2.5 border-b border-destructive/25 bg-destructive/[0.08] px-3 py-2 text-[12.5px] text-destructive">
               <AlertTriangle className="size-4 shrink-0" aria-hidden />

@@ -14,7 +14,9 @@ import type {
   SftpProgressEvent,
 } from "../lib/types";
 import { Button } from "./ui/button";
+import { Select } from "./ui/select";
 import ConfirmDialog from "./ConfirmDialog";
+import PromptDialog from "./PromptDialog";
 import DockShell from "./shell/DockShell";
 import HostKeyDialog from "./HostKeyDialog";
 
@@ -100,6 +102,11 @@ export default function SftpDrawer({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingRemove, setPendingRemove] = useState<SftpEntry | null>(null);
+  const [pendingPrompt, setPendingPrompt] = useState<
+    | { kind: "mkdir" }
+    | { kind: "rename"; entry: SftpEntry }
+    | null
+  >(null);
   const [progress, setProgress] = useState<SftpProgressEvent | null>(null);
   const [pendingHostKey, setPendingHostKey] = useState<HostKeyPrompt | null>(null);
   const [hostKeyIssue, setHostKeyIssue] = useState<HostKeyPrompt | null>(null);
@@ -497,45 +504,32 @@ export default function SftpDrawer({
     }
   };
 
-  const makeDirectory = async () => {
-    if (!sessionRef.current || !listing) return;
-    const name = window.prompt("新文件夹名称");
-    if (!name) return;
+  const submitName = async (name: string) => {
+    const action = pendingPrompt;
+    setPendingPrompt(null);
+    if (!action || !sessionRef.current || !listing) return;
+    const session = sessionRef.current;
+    if (!name || (action.kind === "rename" && name === action.entry.name)) return;
     if (name.includes("/") || name.includes("\\") || name === "." || name === "..") {
-      setError("文件夹名称不合法。");
+      setError(action.kind === "mkdir" ? "文件夹名称不合法。" : "名称不合法。");
       return;
     }
-    setBusyPath("__mkdir__");
+    setBusyPath(action.kind === "mkdir" ? "__mkdir__" : action.entry.path);
     setError(null);
     try {
-      await api.sftpMkdir(sessionRef.current, joinRemote(listing.path, name));
-      await navigate(listing.path);
-      setNotice(`已创建文件夹 ${name}`);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setBusyPath(null);
-    }
-  };
-
-  const renameEntry = async (entry: SftpEntry) => {
-    if (!sessionRef.current || !listing) return;
-    const name = window.prompt("新名称", entry.name);
-    if (!name || name === entry.name) return;
-    if (name.includes("/") || name.includes("\\") || name === "." || name === "..") {
-      setError("名称不合法。");
-      return;
-    }
-    setBusyPath(entry.path);
-    setError(null);
-    try {
-      await api.sftpRename(
-        sessionRef.current,
-        entry.path,
-        joinRemote(listing.path, name),
-      );
-      await navigate(listing.path);
-      setNotice(`已重命名为 ${name}`);
+      if (action.kind === "mkdir") {
+        await api.sftpMkdir(session, joinRemote(listing.path, name));
+        await navigate(listing.path);
+        setNotice(`已创建文件夹 ${name}`);
+      } else {
+        await api.sftpRename(
+          session,
+          action.entry.path,
+          joinRemote(listing.path, name),
+        );
+        await navigate(listing.path);
+        setNotice(`已重命名为 ${name}`);
+      }
     } catch (err) {
       setError(String(err));
     } finally {
@@ -612,8 +606,11 @@ export default function SftpDrawer({
         </div>
 
         <div className="sftp-connect-row">
-          <select
+          <Select
+            wrapperClassName="flex-1"
+            className="sftp-connect-select"
             value={connectionId}
+            aria-label="选择 SFTP 连接"
             onChange={(event) => activateConnection(event.target.value)}
           >
             {connections.length === 0 && (
@@ -624,7 +621,7 @@ export default function SftpDrawer({
                 {connection.alias}（{connection.host}）
               </option>
             ))}
-          </select>
+          </Select>
           <Button
             size="sm"
             disabled={
@@ -732,7 +729,7 @@ export default function SftpDrawer({
                 variant="ghost"
                 size="sm"
                 disabled={busyPath !== null}
-                onClick={() => void makeDirectory()}
+                onClick={() => setPendingPrompt({ kind: "mkdir" })}
               >
                 新建目录
               </Button>
@@ -847,7 +844,7 @@ export default function SftpDrawer({
                         size="icon-sm"
                         title="重命名"
                         disabled={busyPath !== null}
-                        onClick={() => void renameEntry(entry)}
+                        onClick={() => setPendingPrompt({ kind: "rename", entry })}
                       >
                         ✎
                       </Button>
@@ -888,6 +885,25 @@ export default function SftpDrawer({
             />,
             document.body,
           )}
+
+        {pendingPrompt && (
+          <PromptDialog
+            title={pendingPrompt.kind === "mkdir" ? "新建文件夹" : "重命名"}
+            description={
+              pendingPrompt.kind === "mkdir"
+                ? `在 ${listing?.path || "当前目录"} 下创建。`
+                : `为「${pendingPrompt.entry.name}」输入新名称。`
+            }
+            label={pendingPrompt.kind === "mkdir" ? "文件夹名称" : "新名称"}
+            defaultValue={
+              pendingPrompt.kind === "rename" ? pendingPrompt.entry.name : ""
+            }
+            placeholder={pendingPrompt.kind === "mkdir" ? "例如 logs" : undefined}
+            confirmLabel={pendingPrompt.kind === "mkdir" ? "创建" : "重命名"}
+            onCancel={() => setPendingPrompt(null)}
+            onConfirm={(name) => void submitName(name)}
+          />
+        )}
 
         {pendingRemove && (
           <ConfirmDialog

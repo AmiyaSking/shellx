@@ -17,6 +17,7 @@ import {
 } from "../lib/types";
 import { Button } from "./ui/button";
 import { PillGroup } from "./ui/pill-group";
+import { Select } from "./ui/select";
 import { Switch } from "./ui/switch";
 import ConfirmDialog from "./ConfirmDialog";
 import DrawerShell from "./shell/DrawerShell";
@@ -466,7 +467,7 @@ export default function ConnectionDrawer({
           <div className="form-grid">
             <label>
               <span>跳板机</span>
-              <select
+              <Select
                 value={form.jumpHost}
                 onChange={(event) => set("jumpHost", event.target.value)}
               >
@@ -476,7 +477,7 @@ export default function ConnectionDrawer({
                     {item.alias}（{item.host}）
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label>
               <span>终端类型（TERM）</span>

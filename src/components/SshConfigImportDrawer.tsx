@@ -8,6 +8,7 @@ import type {
   SshConfigPreview,
 } from "../lib/types";
 import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
 import DrawerShell from "./shell/DrawerShell";
 
 interface Props {
@@ -323,14 +324,17 @@ export default function SshConfigImportDrawer({
 
               <div className="import-toolbar">
                 <label className="check">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={
-                      hosts.length > 0 && selected.size === hosts.length
+                      selected.size === 0
+                        ? false
+                        : hosts.length > 0 && selected.size === hosts.length
+                          ? true
+                          : "indeterminate"
                     }
-                    onChange={(event) => {
+                    onCheckedChange={(checked) => {
                       setSelected(
-                        event.target.checked
+                        checked === true
                           ? new Set(hosts.map((host) => host.alias))
                           : new Set(),
                       );
@@ -357,10 +361,9 @@ export default function SshConfigImportDrawer({
                       key={host.alias}
                       className={`import-row ${exists ? "is-existing" : ""}`}
                     >
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={selected.has(host.alias)}
-                        onChange={() => toggle(host.alias)}
+                        onCheckedChange={() => toggle(host.alias)}
                       />
                       <div className="import-main">
                         <div className="import-line">

@@ -14,6 +14,8 @@ import {
   type McpToolState,
 } from "../lib/types";
 import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
+import { Input } from "./ui/input";
 import { PillGroup } from "./ui/pill-group";
 import { Switch } from "./ui/switch";
 
@@ -376,15 +378,6 @@ export default function McpPolicyDrawer({
 
   return (
     <div className="mcp-policy-panel">
-        <div className="mcp-subhead">
-          <div>
-            <h3>访问与确认规则</h3>
-            <p>
-              配置可见连接、访问级别、确认阈值与工具开关。命令级策略、SFTP、端口转发和交互终端共用这份策略。
-            </p>
-          </div>
-        </div>
-
         <div className="mcp-policy-summary">
           <span>{visibleCount} / {snapshot.connections.length} 个连接可见</span>
           <span>默认 {ACCESS_LABELS[draft.defaults.access]}</span>
@@ -392,6 +385,16 @@ export default function McpPolicyDrawer({
           <span>
             工具 {enabledTools(snapshot.tools)} / {snapshot.tools.length}
           </span>
+        </div>
+
+        <div className="mcp-policy-scroll rx-scroll">
+        <div className="mcp-subhead">
+          <div>
+            <h3>访问与确认规则</h3>
+            <p>
+              配置可见连接、访问级别、确认阈值与工具开关。命令级策略、SFTP、端口转发和交互终端共用这份策略。
+            </p>
+          </div>
         </div>
 
         <div className="mcp-policy-body">
@@ -476,17 +479,17 @@ export default function McpPolicyDrawer({
               </div>
             </div>
             <div className="mcp-policy-toolbar">
-              <input
+              <Input
                 className="mcp-policy-search"
+                aria-label="搜索连接或分组"
                 placeholder="搜索连接或分组…"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
               <label className="mcp-policy-check">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={exceptionsOnly}
-                  onChange={(event) => setExceptionsOnly(event.target.checked)}
+                  onCheckedChange={(checked) => setExceptionsOnly(checked === true)}
                 />
                 仅显示单独设置
               </label>
@@ -524,16 +527,16 @@ export default function McpPolicyDrawer({
                       </span>
                       <span>
                         {draft.visibility === "selected" ? (
-                          <input
-                            type="checkbox"
+                          <Checkbox
+                            aria-label={`允许 ${groupName} 分组的连接可见`}
                             checked={groupRule?.visible ?? false}
-                            onChange={(event) =>
+                            onCheckedChange={(checked) =>
                               update((policy) =>
                                 setRuleField(
                                   policy,
                                   groupTarget,
                                   "visible",
-                                  event.target.checked ? true : null,
+                                  checked === true ? true : null,
                                 ),
                               )
                             }
@@ -604,37 +607,20 @@ export default function McpPolicyDrawer({
                               </span>
                             </span>
                             <span>
-                              {draft.visibility === "selected" ? (
-                                <input
-                                  type="checkbox"
-                                  checked={connectionRule?.visible ?? effective.visible}
-                                  onChange={(event) =>
-                                    update((policy) =>
-                                      setRuleField(
-                                        policy,
-                                        connectionTarget,
-                                        "visible",
-                                        event.target.checked ? true : false,
-                                      ),
-                                    )
-                                  }
-                                />
-                              ) : (
-                                <input
-                                  type="checkbox"
-                                  checked={connectionRule?.visible ?? effective.visible}
-                                  onChange={(event) =>
-                                    update((policy) =>
-                                      setRuleField(
-                                        policy,
-                                        connectionTarget,
-                                        "visible",
-                                        event.target.checked,
-                                      ),
-                                    )
-                                  }
-                                />
-                              )}
+                              <Checkbox
+                                aria-label={`${connection.alias} 对 MCP 可见`}
+                                checked={connectionRule?.visible ?? effective.visible}
+                                onCheckedChange={(checked) =>
+                                  update((policy) =>
+                                    setRuleField(
+                                      policy,
+                                      connectionTarget,
+                                      "visible",
+                                      checked === true,
+                                    ),
+                                  )
+                                }
+                              />
                             </span>
                             <span>
                               {renderLevelPills(
@@ -791,6 +777,7 @@ export default function McpPolicyDrawer({
               })}
             </div>
           </section>
+        </div>
         </div>
 
         <div className="mcp-policy-footer">

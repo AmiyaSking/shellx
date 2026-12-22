@@ -31,6 +31,7 @@ import {
   type RiskLevel,
 } from "../lib/types";
 import { Button } from "./ui/button";
+import { Select } from "./ui/select";
 import { Switch } from "./ui/switch";
 
 interface Props {
@@ -725,7 +726,7 @@ export default function AuditWorkspace({
 
           <section className="audit-filter-group">
             <h3>连接</h3>
-            <select
+            <Select
               value={filters.connectionId}
               aria-label="按连接筛选"
               onChange={(event) =>
@@ -742,7 +743,7 @@ export default function AuditWorkspace({
                   {connection.alias}（{connection.host}）
                 </option>
               ))}
-            </select>
+            </Select>
           </section>
 
           {clientOptions.length > 0 && (

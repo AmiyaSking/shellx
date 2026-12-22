@@ -135,8 +135,8 @@ export default function ConnectionExplorer({
     <aside
       aria-hidden={!open}
       className={cn(
-        "explorer h-full shrink-0 overflow-hidden border-r bg-sidebar",
-        open ? "explorer-open border-border" : "explorer-closed border-transparent",
+        "explorer h-full shrink-0 overflow-hidden bg-sidebar",
+        open ? "explorer-open" : "explorer-closed",
       )}
     >
       <div
